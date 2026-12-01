@@ -112,6 +112,8 @@
 body {
 	margin: 0;
 	min-height: 100svh;
+	display: flex;
+	flex-direction: column;
 	background:
 		radial-gradient(circle at 0% 0%, var(--glow-1), transparent 45%),
 		radial-gradient(circle at 100% 35%, var(--glow-2), transparent 40%),
@@ -129,6 +131,7 @@ body {
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
+	width: 100%;
 	padding: 12px 16px;
 	max-width: 640px;
 	margin: 0 auto;
@@ -233,6 +236,8 @@ h1 {
 /* Layout and controls */
 
 main {
+	flex: 1;
+	width: 100%;
 	max-width: 640px;
 	margin: 0 auto;
 	padding: 0 16px 40px;
@@ -384,6 +389,7 @@ select {
 }
 
 .banner {
+	width: 100%;
 	max-width: 640px;
 	margin: 0 auto 8px;
 	padding: 8px 16px;
