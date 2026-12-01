@@ -52,11 +52,15 @@ public class BoardTests
 	}
 
 	[Test]
-	public async Task Generate_InEnglish_ShouldNotUseUmlauts()
+	[Arguments(BoardLanguage.De)]
+	[Arguments(BoardLanguage.En)]
+	public async Task Generate_ShouldUseNoUmlautsAndQOnlyAsQu(BoardLanguage language)
 	{
 		var random = new Random(7);
-		var tiles = Enumerable.Range(0, 200).SelectMany(_ => Board.Generate(5, BoardLanguage.En, random).Tiles).ToHashSet();
+		var tiles = Enumerable.Range(0, 500).SelectMany(_ => Board.Generate(5, language, random).Tiles).ToHashSet();
 
-		await That(tiles).DoesNotContain("Ä").And.DoesNotContain("Ö").And.DoesNotContain("Ü");
+		await That(tiles).DoesNotContain("Ä").And.DoesNotContain("Ö").And.DoesNotContain("Ü")
+			.Because("umlauts are spelled AE, OE and UE, as on word-game dice");
+		await That(tiles).DoesNotContain("Q").Because("a Q alone almost never makes a word");
 	}
 }
