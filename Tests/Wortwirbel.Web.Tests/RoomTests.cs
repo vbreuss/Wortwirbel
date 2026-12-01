@@ -271,7 +271,7 @@ public class RoomTests
 	}
 
 	[Test]
-	public async Task NextRound_ShouldAddRoundPointsToTotals()
+	public async Task OpenLobby_ShouldAddRoundPointsToTotals()
 	{
 		var anna = Join("Anna");
 		StartRound(anna);
@@ -279,12 +279,65 @@ public class RoomTests
 		room.Submit(anna, word);
 		EndRound();
 
-		room.NextRound(anna);
+		room.OpenLobby(anna);
 		var view = ViewOf(anna);
 
 		await That(room.Phase).IsEqualTo(Phase.Lobby);
 		await That(view.Players.Single().Total).IsEqualTo(Scoring.Points(word));
 		await That(view.MyWords).IsEmpty();
+	}
+
+	[Test]
+	public async Task Ready_FromEveryone_ShouldStartNextRoundAndKeepPoints()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		StartRound(anna);
+		var word = Word(0, 1, 2, 3);
+		room.Submit(anna, word);
+		EndRound();
+
+		room.Ready(anna, isReady: true);
+		var phaseWithOneReady = room.Phase;
+		room.Ready(ben, isReady: true);
+
+		await That(phaseWithOneReady).IsEqualTo(Phase.Review).Because("the round only continues when everyone agreed");
+		await That(room.Phase).IsEqualTo(Phase.Playing);
+		await That(room.Round).IsEqualTo(2);
+		await That(ViewOf(anna).Players.Single(player => player.Id == anna).Total).IsEqualTo(Scoring.Points(word));
+	}
+
+	[Test]
+	public async Task Ready_WhenTakenBack_ShouldKeepWaiting()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		StartRound(anna);
+		EndRound();
+
+		room.Ready(anna, isReady: true);
+		room.Ready(anna, isReady: false);
+		room.Ready(ben, isReady: true);
+
+		await That(room.Phase).IsEqualTo(Phase.Review);
+	}
+
+	[Test]
+	public async Task Ready_ShouldNotWaitForDisconnectedPlayers()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		Join("Cleo");
+		StartRound(anna);
+		EndRound();
+
+		room.Ready(anna, isReady: true);
+		room.Ready(ben, isReady: true);
+		var phaseBeforeCleoDropped = room.Phase;
+		room.Disconnect("connection-Cleo");
+
+		await That(phaseBeforeCleoDropped).IsEqualTo(Phase.Review);
+		await That(room.Phase).IsEqualTo(Phase.Playing).Because("a dropped connection must not block the others");
 	}
 
 	private string Join(string name) => room.Join(name, "connection-" + name).Player!.Id;

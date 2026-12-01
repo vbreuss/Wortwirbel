@@ -182,7 +182,7 @@
 			if (view.phase === "lobby") {
 				renderLobby(me, host);
 			} else {
-				renderReview(me, host);
+				renderReview(me);
 			}
 		}
 	}
@@ -270,7 +270,7 @@
 		setPlayable(!counting && left > 0);
 	}
 
-	function renderReview(me, host) {
+	function renderReview(me) {
 		$("review-title").textContent = t.round(view.round);
 		const best = Math.max(...view.players.map(player => player.roundPoints));
 		const winners = best > 0 ? view.players.filter(player => player.roundPoints === best) : [];
@@ -285,6 +285,9 @@
 				element("span", "name", player.name),
 				element("span", "gain", `+${player.roundPoints}`),
 				element("span", "total", String(player.total)));
+			if (player.ready) {
+				item.querySelector(".name").append(element("span", "tag ready", t.isReady));
+			}
 			return item;
 		}));
 		const players = [me, ...view.players.filter(player => player !== me)];
@@ -304,8 +307,11 @@
 			group.append(summary, list);
 			return group;
 		}));
-		$("next").hidden = !me.host;
-		$("review-wait").textContent = me.host ? "" : t.waitNext(host?.name ?? "");
+		const waitingFor = view.players.filter(player => player.connected && !player.ready && player !== me).map(player => player.name);
+		$("next").textContent = me.ready ? t.notReady : t.ready(view.round + 1);
+		$("next").setAttribute("aria-pressed", String(me.ready));
+		$("review-wait").textContent = me.ready && waitingFor.length ? t.waitingFor(waitingFor) : "";
+		$("to-lobby").hidden = !me.host;
 		if (celebratedRound !== view.round && winners.length) {
 			celebratedRound = view.round;
 			confetti(winners.map(player => getComputedStyle(document.documentElement).getPropertyValue(`--p${player.color}`)));
@@ -529,7 +535,8 @@
 		}));
 	}
 	$("start").addEventListener("click", () => invoke("StartRound"));
-	$("next").addEventListener("click", () => invoke("NextRound"));
+	$("next").addEventListener("click", () => invoke("Ready", !view.players.find(player => player.id === view.myId).ready));
+	$("to-lobby").addEventListener("click", () => invoke("OpenLobby"));
 	$("leave-lobby").addEventListener("click", leave);
 	$("leave-review").addEventListener("click", leave);
 
