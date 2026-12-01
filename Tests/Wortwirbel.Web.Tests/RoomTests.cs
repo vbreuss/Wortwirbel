@@ -1,0 +1,285 @@
+using Microsoft.Extensions.Time.Testing;
+using Wortwirbel.Web.Game;
+
+namespace Wortwirbel.Web.Tests;
+
+public class RoomTests
+{
+	private readonly FakeTimeProvider time = new();
+	private readonly List<Room> changes = [];
+	private readonly Room room;
+
+	public RoomTests()
+	{
+		room = new Room("ABCD", BoardLanguage.De, time, new Random(1), changes.Add);
+	}
+
+	[Test]
+	public async Task Join_WithNameAlreadyInRoom_ShouldFail()
+	{
+		Join("Anna");
+
+		var outcome = room.Join(" anna ", "other");
+
+		await That(outcome.Error).IsEqualTo(JoinError.NameTaken).Because("names must tell players apart in the review");
+	}
+
+	[Test]
+	[Arguments("")]
+	[Arguments("   ")]
+	[Arguments("ABCDEFGHIJKLMNOPQRSTU")]
+	public async Task Join_WithInvalidName_ShouldFail(string name)
+	{
+		var outcome = room.Join(name, "connection");
+
+		await That(outcome.Error).IsEqualTo(JoinError.NameInvalid);
+	}
+
+	[Test]
+	public async Task Join_WhenFull_ShouldFail()
+	{
+		for (var i = 0; i < Room.MaxPlayers; i++)
+		{
+			Join("Player" + i);
+		}
+
+		var outcome = room.Join("Late", "late");
+
+		await That(outcome.Error).IsEqualTo(JoinError.Full);
+	}
+
+	[Test]
+	public async Task Start_ByPlayerWhoIsNotHost_ShouldBeIgnored()
+	{
+		Join("Anna");
+		var ben = Join("Ben");
+
+		var started = room.Start(ben);
+
+		await That(started).IsFalse();
+		await That(room.Phase).IsEqualTo(Phase.Lobby);
+	}
+
+	[Test]
+	public async Task Host_WhenDisconnected_ShouldPassToNextConnectedPlayer()
+	{
+		Join("Anna");
+		var ben = Join("Ben");
+
+		room.Disconnect("connection-Anna");
+
+		await That(room.Start(ben)).IsTrue().Because("a room must not wait for a host who dropped out of the game");
+	}
+
+	[Test]
+	public async Task Rejoin_InSecondTab_ShouldKeepFirstTabUpToDate()
+	{
+		var anna = Join("Anna");
+
+		room.Rejoin(anna, "second-tab");
+		room.Disconnect("second-tab");
+		room.Rejoin(anna, "third-tab");
+
+		await That(room.Views().Select(entry => entry.ConnectionId)).IsEqualTo(["connection-Anna", "third-tab"]).InAnyOrder()
+			.Because("a word found in one tab must also show up in the player's other open tabs");
+	}
+
+	[Test]
+	public async Task Submit_DuringCountdown_ShouldBeRejected()
+	{
+		var anna = Join("Anna");
+		room.Start(anna);
+
+		var early = room.Submit(anna, Word(0, 1, 2));
+		time.Advance(Room.Countdown);
+		var onTime = room.Submit(anna, Word(0, 1, 2));
+
+		await That(early).IsEqualTo(SubmitResult.NotRunning).Because("the letters are hidden until the countdown ends");
+		await That(onTime).IsEqualTo(SubmitResult.Accepted);
+	}
+
+	[Test]
+	public async Task Submit_ShouldRejectShortRepeatedAndUntraceableWords()
+	{
+		var anna = Join("Anna");
+		StartRound(anna);
+		room.Submit(anna, Word(0, 1, 2));
+
+		await That(room.Submit(anna, Word(0, 1, 2).ToLowerInvariant())).IsEqualTo(SubmitResult.Duplicate);
+		await That(room.Submit(anna, "XXXXX")).IsEqualTo(SubmitResult.NotOnBoard).Because("no letter is on a 4×4 board more than three times");
+		await That(room.Submit(anna, "AB")).IsEqualTo(SubmitResult.TooShort);
+	}
+
+	[Test]
+	public async Task Round_ShouldEndAfterTimeAndGrace()
+	{
+		var anna = Join("Anna");
+		room.Start(anna);
+
+		time.Advance(Room.Countdown + TimeSpan.FromSeconds(room.Settings.Seconds) + Room.Grace - TimeSpan.FromMilliseconds(1));
+		var lateWord = room.Submit(anna, Word(0, 1, 2));
+		var phaseBeforeEnd = room.Phase;
+		time.Advance(TimeSpan.FromMilliseconds(1));
+
+		await That(lateWord).IsEqualTo(SubmitResult.Accepted).Because("a word sent just before the end may arrive a little late");
+		await That(phaseBeforeEnd).IsEqualTo(Phase.Playing);
+		await That(room.Phase).IsEqualTo(Phase.Review);
+		await That(changes).Contains(room).Because("the players must learn that the round ended without doing anything");
+	}
+
+	[Test]
+	public async Task View_WhilePlaying_ShouldShowOnlyOwnWords()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		StartRound(anna);
+		room.Submit(anna, Word(0, 1, 2));
+
+		var view = ViewOf(ben);
+
+		await That(view.MyWords).IsEmpty();
+		await That(view.Review).IsNull();
+		await That(view.Players.Single(player => player.Id == anna).WordCount).IsEqualTo(1)
+			.Because("others may see how many words someone has, but not which");
+	}
+
+	[Test]
+	public async Task Review_WordFoundByTwoPlayers_ShouldCountForNobody()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		StartRound(anna);
+		var shared = Word(0, 1, 2);
+		var own = Word(0, 1, 2, 3);
+		room.Submit(anna, shared);
+		room.Submit(anna, own);
+		room.Submit(ben, shared);
+		EndRound();
+
+		var view = ViewOf(anna);
+
+		await That(view.Review!.Single(word => word.Word == shared).Shared).IsTrue();
+		await That(view.Players.Single(player => player.Id == anna).RoundPoints).IsEqualTo(Scoring.Points(own));
+		await That(view.Players.Single(player => player.Id == ben).RoundPoints).IsEqualTo(0);
+	}
+
+	[Test]
+	public async Task Review_WordRejectedByMajority_ShouldCountForNobody()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		var cleo = Join("Cleo");
+		StartRound(anna);
+		var doubted = Word(0, 1, 2);
+		var kept = Word(0, 1, 2, 3);
+		room.Submit(anna, doubted);
+		room.Submit(anna, kept);
+		EndRound();
+
+		room.Vote(ben, doubted, reject: true);
+		room.Vote(cleo, doubted, reject: true);
+		room.Vote(ben, kept, reject: true);
+		var view = ViewOf(anna);
+
+		await That(view.Review!.Single(word => word.Word == doubted).Rejected).IsTrue();
+		await That(view.Review!.Single(word => word.Word == kept).Rejected).IsFalse().Because("one vote out of three is no majority");
+		await That(view.Review!.Single(word => word.Word == kept).RejectedBy).IsEqualTo([ben])
+			.Because("everyone must see who doubts a word, also before there is a majority");
+		await That(view.Players.Single(player => player.Id == anna).RoundPoints).IsEqualTo(Scoring.Points(kept));
+	}
+
+	[Test]
+	public async Task Review_WithTwoPlayers_ShouldRejectWordWithTheOthersVote()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		StartRound(anna);
+		var doubted = Word(0, 1, 2);
+		room.Submit(anna, doubted);
+		EndRound();
+
+		room.Vote(ben, doubted, reject: true);
+
+		await That(ViewOf(anna).Review!.Single().Rejected).IsTrue().Because("the finder doesn't vote, so Ben is the whole majority");
+	}
+
+	[Test]
+	public async Task Vote_OnOwnWord_ShouldStrikeItAtOnce()
+	{
+		var anna = Join("Anna");
+		Join("Ben");
+		Join("Cleo");
+		StartRound(anna);
+		var own = Word(0, 1, 2);
+		room.Submit(anna, own);
+		EndRound();
+
+		room.Vote(anna, own, reject: true);
+
+		await That(ViewOf(anna).Review!.Single().Rejected).IsTrue().Because("the finder may take back a word without waiting for the others");
+	}
+
+	[Test]
+	public async Task Review_OneVoteOfThreeOthers_ShouldNotStrikeWord()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		Join("Cleo");
+		Join("Dan");
+		StartRound(anna);
+		var doubted = Word(0, 1, 2);
+		room.Submit(anna, doubted);
+		EndRound();
+
+		room.Vote(ben, doubted, reject: true);
+
+		await That(ViewOf(anna).Review!.Single().Rejected).IsFalse().Because("one of the three other players is no majority");
+	}
+
+	[Test]
+	public async Task Vote_WhenTakenBack_ShouldNoLongerCount()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		StartRound(anna);
+		var doubted = Word(0, 1, 2);
+		room.Submit(anna, doubted);
+		EndRound();
+
+		room.Vote(ben, doubted, reject: true);
+		room.Vote(ben, doubted, reject: false);
+
+		await That(ViewOf(anna).Review!.Single().RejectedBy).IsEmpty();
+	}
+
+	[Test]
+	public async Task NextRound_ShouldAddRoundPointsToTotals()
+	{
+		var anna = Join("Anna");
+		StartRound(anna);
+		var word = Word(0, 1, 2, 3);
+		room.Submit(anna, word);
+		EndRound();
+
+		room.NextRound(anna);
+		var view = ViewOf(anna);
+
+		await That(room.Phase).IsEqualTo(Phase.Lobby);
+		await That(view.Players.Single().Total).IsEqualTo(Scoring.Points(word));
+		await That(view.MyWords).IsEmpty();
+	}
+
+	private string Join(string name) => room.Join(name, "connection-" + name).Player!.Id;
+
+	private string Word(params int[] tiles) => string.Concat(tiles.Select(tile => room.Board!.Tiles[tile]));
+
+	private RoomView ViewOf(string playerId) => room.Views().Single(entry => entry.View.MyId == playerId).View;
+
+	private void StartRound(string host)
+	{
+		room.Start(host);
+		time.Advance(Room.Countdown);
+	}
+
+	private void EndRound() => time.Advance(TimeSpan.FromSeconds(room.Settings.Seconds) + Room.Grace);
+}

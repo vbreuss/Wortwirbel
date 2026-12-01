@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: build-${{ github.ref }}
+  queue: max
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.3xx
+      - name: Restore dependencies
+        run: dotnet restore
+      - name: Build
+        run: dotnet build --no-restore
+      - name: Test
+        run: dotnet test --no-build --verbosity normal
+      - name: Publish
+        run: dotnet publish -c Release --output ${{ github.workspace }}/publish/ Source/Wortwirbel.Web/Wortwirbel.Web.csproj
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
+      - name: Deploy
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          echo '<!doctype html><html lang="de"><meta charset="utf-8"><title>Wortwirbel</title><p>Wortwirbel wird gerade aktualisiert und ist in einer Minute wieder da.</p></html>' > app_offline.htm
+          lftp -u "$FTP_USERNAME,$FTP_PASSWORD" ftps://access938340810.webspace-data.io:990 -e "
+            set cmd:fail-exit yes;
+            put app_offline.htm;
+            sleep 5;
+            mirror --reverse --no-perms --parallel=4 --verbose ${{ github.workspace }}/publish/ ./;
+            rm app_offline.htm;
+            bye"

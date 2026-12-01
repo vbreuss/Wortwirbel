@@ -1,0 +1,548 @@
+"use strict";
+
+(() => {
+	const $ = id => document.getElementById(id);
+	const SCREENS = { lobby: "lobby", playing: "play", review: "review" };
+	const SETTINGS = [["setting-language", "language"], ["setting-size", "size"], ["setting-min-length", "minLength"], ["setting-seconds", "seconds"]];
+	const PLAYER_COLORS = 8;
+	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+	const darkScheme = matchMedia("(prefers-color-scheme: dark)");
+
+	const storage = {
+		get(key) {
+			try {
+				return localStorage.getItem(key);
+			} catch {
+				return null;
+			}
+		},
+		set(key, value) {
+			try {
+				if (value === null) {
+					localStorage.removeItem(key);
+				} else {
+					localStorage.setItem(key, value);
+				}
+			} catch {
+				// Without storage a reload only loses the seat in the room.
+			}
+		},
+	};
+
+	let t = TEXTS[storage.get("wortwirbel.language")] ?? (navigator.language.toLowerCase().startsWith("de") ? TEXTS.de : TEXTS.en);
+	let session = readSession();
+	let view = null;
+	let clockOffset = 0;
+	let shownRound = 0;
+	let playable = false;
+	let toastTimer = 0;
+	let currentWord = "";
+	let knownWords = new Set();
+	let wordCounts = new Map();
+	let lastCountdown = null;
+	let celebratedRound = 0;
+	let revealedRound = 0;
+	const collapsed = new Set();
+
+	const roomInLink = (new URLSearchParams(location.search).get("raum") ?? "").toUpperCase();
+	if (session && roomInLink && session.code !== roomInLink) {
+		saveSession(null);
+	}
+
+	const connection = new signalR.HubConnectionBuilder().withUrl("hub").withAutomaticReconnect().build();
+	const board = createWordBoard($("board"), $("trail"), submitWord, showCurrent);
+
+	function readSession() {
+		try {
+			return JSON.parse(storage.get("wortwirbel.session"));
+		} catch {
+			return null;
+		}
+	}
+
+	function saveSession(value) {
+		session = value;
+		storage.set("wortwirbel.session", value && JSON.stringify(value));
+	}
+
+	function show(screen) {
+		document.body.dataset.screen = screen ?? "";
+		for (const section of document.querySelectorAll(".screen")) {
+			section.hidden = section.id !== screen;
+		}
+	}
+
+	function toast(text) {
+		const element = $("toast");
+		element.textContent = text;
+		element.classList.add("visible");
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(() => element.classList.remove("visible"), 2500);
+	}
+
+	function buzz(pattern) {
+		try {
+			navigator.vibrate?.(pattern);
+		} catch {
+			// Vibration is only a bonus.
+		}
+	}
+
+	function element(tag, className, text) {
+		const created = document.createElement(tag);
+		if (className) {
+			created.className = className;
+		}
+		if (text !== undefined) {
+			created.textContent = text;
+		}
+		return created;
+	}
+
+	/** Restarts a CSS animation on an element that stays in the page. */
+	function replay(node, className) {
+		node.classList.remove(className);
+		void node.offsetWidth;
+		node.classList.add(className);
+	}
+
+	function formatTime(milliseconds) {
+		const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+	}
+
+	function points(word) {
+		const length = word.length;
+		return length <= 4 ? 1 : length === 5 ? 2 : length === 6 ? 3 : length === 7 ? 5 : 11;
+	}
+
+	function playerIndex(id) {
+		return Math.max(0, view.players.findIndex(player => player.id === id)) % PLAYER_COLORS;
+	}
+
+	function colorOf(id) {
+		return `var(--p${playerIndex(id)})`;
+	}
+
+	function nameOf(id) {
+		return id === view.myId ? t.me : view.players.find(player => player.id === id)?.name ?? "?";
+	}
+
+	function avatar(player) {
+		const badge = element("span", "avatar", ([...player.name][0] ?? "?").toUpperCase());
+		badge.style.setProperty("--player", colorOf(player.id));
+		return badge;
+	}
+
+	function isDark() {
+		const theme = document.documentElement.dataset.theme;
+		return theme ? theme === "dark" : darkScheme.matches;
+	}
+
+	function applyTheme(theme) {
+		if (theme === "light" || theme === "dark") {
+			document.documentElement.dataset.theme = theme;
+		}
+		$("theme").setAttribute("aria-label", isDark() ? t.themeLight : t.themeDark);
+		$("theme").title = $("theme").getAttribute("aria-label");
+	}
+
+	function applyTexts() {
+		document.documentElement.lang = t.code;
+		for (const node of document.querySelectorAll("[data-t]")) {
+			node.textContent = t[node.dataset.t];
+		}
+		for (const option of $("setting-min-length").options) {
+			option.textContent = t.letters(Number(option.value));
+		}
+		for (const option of $("setting-seconds").options) {
+			option.textContent = t.minutes(Number(option.value) / 60);
+		}
+		for (const button of $("language").children) {
+			button.setAttribute("aria-pressed", String(button.dataset.language === t.code));
+		}
+		$("banner").textContent = t.offlineNow;
+		applyTheme();
+		render();
+	}
+
+	function setPlayable(value) {
+		if (value !== playable) {
+			playable = value;
+			board.setEnabled(value);
+		}
+	}
+
+	function render() {
+		if (!view) {
+			return;
+		}
+		const me = view.players.find(player => player.id === view.myId);
+		const host = view.players.find(player => player.host);
+		show(SCREENS[view.phase]);
+		if (view.phase === "playing") {
+			renderPlay();
+		} else {
+			setPlayable(false);
+			if (view.phase === "lobby") {
+				renderLobby(me, host);
+			} else {
+				renderReview(me, host);
+			}
+		}
+	}
+
+	function renderLobby(me, host) {
+		$("lobby-code").textContent = view.code;
+		$("lobby-players").replaceChildren(...view.players.map(player => {
+			const item = element("li", player.connected ? "" : "away");
+			item.style.setProperty("--player", colorOf(player.id));
+			item.append(avatar(player), element("span", "name", player.name));
+			if (player.host) {
+				item.append(element("span", "tag", t.host));
+			}
+			if (!player.connected) {
+				item.append(element("span", "tag", t.offline));
+			}
+			if (view.round > 0) {
+				item.append(element("span", "total", t.points(player.total)));
+			}
+			return item;
+		}));
+		for (const [id, key] of SETTINGS) {
+			$(id).value = String(view.settings[key]);
+		}
+		$("settings").hidden = !me.host;
+		$("settings-summary").hidden = me.host;
+		$("settings-summary").textContent = t.summary(view.settings);
+		$("start").hidden = !me.host;
+		$("lobby-wait").textContent = me.host ? "" : t.waitHost(host?.name ?? "");
+	}
+
+	function renderPlay() {
+		if (shownRound !== view.round) {
+			shownRound = view.round;
+			knownWords = new Set(view.myWords);
+			wordCounts = new Map(view.players.map(player => [player.id, player.wordCount]));
+			lastCountdown = null;
+			board.show(view.board);
+			playable = false;
+			board.setEnabled(false);
+		}
+		$("my-count").textContent = t.words(view.myWords.length);
+		$("my-words").replaceChildren(...[...view.myWords].reverse().map(word => element("li", knownWords.has(word) ? "" : "new", word)));
+		knownWords = new Set(view.myWords);
+		$("others").replaceChildren(...view.players.filter(player => player.id !== view.myId).map(player => {
+			const item = element("li", (wordCounts.get(player.id) ?? player.wordCount) < player.wordCount ? "bump" : "");
+			item.style.setProperty("--player", colorOf(player.id));
+			item.title = player.name;
+			item.append(avatar(player), element("span", "name", player.name), element("span", "count", String(player.wordCount)));
+			wordCounts.set(player.id, player.wordCount);
+			return item;
+		}));
+		$("play-help").hidden = view.round > 1;
+		tick();
+	}
+
+	function tick() {
+		if (view?.phase !== "playing") {
+			return;
+		}
+		const now = Date.now() + clockOffset;
+		const untilStart = view.startsAt - now;
+		const left = view.endsAt - now;
+		const total = view.endsAt - view.startsAt;
+		const counting = untilStart > 0;
+		const countdown = counting ? String(Math.ceil(untilStart / 1000)) : untilStart > -800 ? t.go : null;
+		if (countdown !== lastCountdown) {
+			lastCountdown = countdown;
+			$("countdown").hidden = countdown === null;
+			if (countdown !== null) {
+				$("countdown").textContent = countdown;
+				replay($("countdown"), "pop");
+			}
+		}
+		$("board").classList.toggle("covered", counting);
+		if (!counting && revealedRound !== view.round) {
+			revealedRound = view.round;
+			replay($("board"), "reveal");
+			setTimeout(() => $("board").classList.remove("reveal"), 1600);
+		}
+		$("time-up").hidden = counting || left > 0;
+		$("timer").textContent = formatTime(counting ? total : left);
+		$("timebar").style.transform = `scaleX(${counting ? 1 : Math.max(0, left / total)})`;
+		$("play").dataset.hurry = counting ? "" : left <= 10000 ? "urgent" : left <= 30000 ? "soon" : "";
+		setPlayable(!counting && left > 0);
+	}
+
+	function renderReview(me, host) {
+		$("review-title").textContent = t.round(view.round);
+		const best = Math.max(...view.players.map(player => player.roundPoints));
+		const winners = best > 0 ? view.players.filter(player => player.roundPoints === best) : [];
+		$("round-winner").textContent = winners.length ? t.roundWinner(winners.map(player => player.name)) : "";
+		$("scores").replaceChildren(...[...view.players].sort((a, b) => b.total - a.total).map(player => {
+			const rank = 1 + view.players.filter(other => other.total > player.total).length;
+			const item = element("li", rank === 1 && player.total > 0 ? "leader" : "");
+			item.style.setProperty("--player", colorOf(player.id));
+			item.append(
+				element("span", "rank", String(rank)),
+				avatar(player),
+				element("span", "name", player.name),
+				element("span", "gain", `+${player.roundPoints}`),
+				element("span", "total", String(player.total)));
+			return item;
+		}));
+		const players = [me, ...view.players.filter(player => player !== me)];
+		$("review-words").replaceChildren(...players.map(player => {
+			const words = view.review.filter(word => word.foundBy.includes(player.id));
+			const group = element("details", "found-group");
+			group.open = !collapsed.has(player.id);
+			group.style.setProperty("--player", colorOf(player.id));
+			group.addEventListener("toggle", () => group.open ? collapsed.delete(player.id) : collapsed.add(player.id));
+			const summary = element("summary");
+			summary.append(avatar(player), element("span", "name", player.name), element("span", "gain", t.points(player.roundPoints)));
+			const list = element("ul", "verdicts");
+			list.append(...words.map(reviewItem));
+			if (!words.length) {
+				list.append(element("li", "empty", t.noWords));
+			}
+			group.append(summary, list);
+			return group;
+		}));
+		$("next").hidden = !me.host;
+		$("review-wait").textContent = me.host ? "" : t.waitNext(host?.name ?? "");
+		if (celebratedRound !== view.round && winners.length) {
+			celebratedRound = view.round;
+			confetti(winners.map(player => getComputedStyle(document.documentElement).getPropertyValue(`--p${playerIndex(player.id)}`)));
+		}
+	}
+
+	function reviewItem(word) {
+		const mine = word.foundBy.includes(view.myId);
+		const rejectedByMe = word.rejectedBy.includes(view.myId);
+		const item = element("li", word.shared ? "shared" : word.rejected ? "rejected" : word.rejectedBy.length ? "doubted" : "");
+		const label = element("span", "label");
+		label.append(element("span", "word", word.word));
+		if (!word.shared && word.rejectedBy.length) {
+			const doubters = element("span", "doubters", "✗ ");
+			word.rejectedBy.forEach((id, index) => {
+				const name = element("span", "", nameOf(id));
+				name.style.color = colorOf(id);
+				doubters.append(index ? ", " : "", name);
+			});
+			label.append(doubters);
+		}
+		item.append(label, element("span", "worth", word.shared ? t.shared : word.rejected ? t.rejected : `+${word.points}`));
+		if (!word.shared) {
+			const vote = element("button", mine ? "vote strike" : "vote", mine ? (rejectedByMe ? t.unstrike : t.strike) : "✗");
+			const hint = mine ? t.withdraw(word.word) : t.doubt(word.word);
+			vote.type = "button";
+			vote.title = hint;
+			vote.setAttribute("aria-label", hint);
+			vote.setAttribute("aria-pressed", String(rejectedByMe));
+			vote.addEventListener("click", () => invoke("Vote", word.word, !rejectedByMe));
+			item.append(vote);
+		}
+		return item;
+	}
+
+	function confetti(colors) {
+		if (reducedMotion.matches) {
+			return;
+		}
+		const layer = element("div", "confetti");
+		for (let i = 0; i < 90; i++) {
+			const piece = element("i");
+			piece.style.left = `${Math.random() * 100}%`;
+			piece.style.background = i % 4 ? colors[i % colors.length] : "var(--sun)";
+			piece.style.animationDelay = `${Math.random() * 0.5}s`;
+			piece.style.setProperty("--drift", `${(Math.random() * 2 - 1) * 140}px`);
+			piece.style.setProperty("--spin", `${Math.random() * 900 - 450}deg`);
+			layer.append(piece);
+		}
+		document.body.append(layer);
+		setTimeout(() => layer.remove(), 4000);
+	}
+
+	function showCurrent(word) {
+		currentWord = word;
+		$("current").classList.remove("ok", "bad");
+		$("current-word").textContent = word;
+		$("current-points").textContent = view && word.length >= view.settings.minLength ? `+${points(word)}` : "";
+	}
+
+	async function invoke(method, ...args) {
+		try {
+			return await connection.invoke(method, ...args);
+		} catch {
+			toast(t.offlineNow);
+			return null;
+		}
+	}
+
+	async function submitWord(word, picked) {
+		const result = await invoke("SubmitWord", word);
+		if (result === null) {
+			return;
+		}
+		const accepted = result === "accepted";
+		board.flash(picked, accepted ? "ok" : "bad");
+		buzz(accepted ? 15 : [30, 40, 30]);
+		if (!currentWord) {
+			$("current-word").textContent = word;
+			$("current-points").textContent = accepted ? `+${points(word)}` : "";
+			replay($("current"), accepted ? "ok" : "bad");
+		}
+		if (!accepted) {
+			toast(t.results[result]);
+		}
+	}
+
+	function playerName() {
+		const name = $("name").value.trim();
+		storage.set("wortwirbel.name", name);
+		return name;
+	}
+
+	async function enter(method, ...args) {
+		const result = await invoke(method, ...args);
+		if (!result) {
+			return;
+		}
+		if (result.error) {
+			toast(t.errors[result.error]);
+			return;
+		}
+		saveSession({ code: result.code, playerId: result.playerId });
+		history.replaceState(null, "", `?raum=${result.code}`);
+	}
+
+	function backHome() {
+		saveSession(null);
+		view = null;
+		shownRound = 0;
+		setPlayable(false);
+		history.replaceState(null, "", location.pathname);
+		$("code").value = "";
+		show("home");
+	}
+
+	async function leave() {
+		await invoke("Leave");
+		backHome();
+	}
+
+	function roomLink() {
+		return `${location.origin}${location.pathname}?raum=${view.code}`;
+	}
+
+	/** Uses the fastest of a few round trips, because the slower ones mostly measure waiting in the network. */
+	async function syncClock() {
+		let fastest = Infinity;
+		for (let i = 0; i < 5; i++) {
+			const sent = Date.now();
+			const serverTime = await connection.invoke("ServerTime");
+			const received = Date.now();
+			if (received - sent < fastest) {
+				fastest = received - sent;
+				clockOffset = serverTime - (sent + received) / 2;
+			}
+		}
+	}
+
+	async function online() {
+		$("banner").hidden = true;
+		try {
+			await syncClock();
+			if (!session) {
+				if (!view) {
+					show("home");
+				}
+				return;
+			}
+			const result = await connection.invoke("Rejoin", session.code, session.playerId);
+			if (result.error) {
+				backHome();
+				toast(t.errors[result.error]);
+			}
+		} catch {
+			$("banner").hidden = false;
+		}
+	}
+
+	async function connect() {
+		try {
+			await connection.start();
+		} catch {
+			$("banner").hidden = false;
+			setTimeout(connect, 3000);
+			return;
+		}
+		await online();
+	}
+
+	connection.on("state", next => {
+		view = next;
+		render();
+	});
+	connection.onreconnecting(() => {
+		$("banner").hidden = false;
+	});
+	connection.onreconnected(online);
+	connection.onclose(() => {
+		$("banner").hidden = false;
+		setTimeout(connect, 3000);
+	});
+
+	for (const button of $("language").children) {
+		button.addEventListener("click", () => {
+			t = TEXTS[button.dataset.language];
+			storage.set("wortwirbel.language", t.code);
+			applyTexts();
+		});
+	}
+	$("theme").addEventListener("click", () => {
+		const theme = isDark() ? "light" : "dark";
+		storage.set("wortwirbel.theme", theme);
+		applyTheme(theme);
+	});
+	$("create").addEventListener("click", () => enter("CreateRoom", playerName(), t.code));
+	$("join-form").addEventListener("submit", event => {
+		event.preventDefault();
+		enter("JoinRoom", $("code").value, playerName());
+	});
+	$("code").addEventListener("input", () => {
+		$("code").value = $("code").value.toUpperCase().replace(/[^A-Z]/g, "");
+	});
+	$("lobby-code").addEventListener("click", async () => {
+		replay($("lobby-code"), "pop");
+		try {
+			await navigator.clipboard.writeText(roomLink());
+			toast(t.copied);
+		} catch {
+			toast(roomLink());
+		}
+	});
+	$("share").hidden = !navigator.share;
+	$("share").addEventListener("click", () => navigator.share({ title: "Wortwirbel", text: t.shareText, url: roomLink() }).catch(() => {}));
+	for (const [id] of SETTINGS) {
+		$(id).addEventListener("change", () => invoke("UpdateSettings", {
+			language: $("setting-language").value,
+			size: Number($("setting-size").value),
+			minLength: Number($("setting-min-length").value),
+			seconds: Number($("setting-seconds").value),
+		}));
+	}
+	$("start").addEventListener("click", () => invoke("StartRound"));
+	$("next").addEventListener("click", () => invoke("NextRound"));
+	$("leave-lobby").addEventListener("click", leave);
+	$("leave-review").addEventListener("click", leave);
+
+	$("name").value = storage.get("wortwirbel.name") ?? "";
+	$("code").value = roomInLink;
+	applyTheme(storage.get("wortwirbel.theme"));
+	applyTexts();
+	show(session ? null : "home");
+	setInterval(tick, 200);
+	connect();
+})();

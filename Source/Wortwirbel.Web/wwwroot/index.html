@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="de">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<title>Wortwirbel</title>
+	<meta name="description" content="Wörter finden mit Freunden: alle spielen gleichzeitig dieselben Buchstaben, danach wird gemeinsam ausgewertet.">
+	<meta name="theme-color" content="#1f2937">
+	<link rel="icon" href="favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="css/style.css">
+	<script src="lib/signalr/signalr.min.js" defer></script>
+	<script src="js/texts.js" defer></script>
+	<script src="js/board.js" defer></script>
+	<script src="js/app.js" defer></script>
+</head>
+<body>
+	<header class="bar">
+		<div class="brand">
+			<img src="favicon.svg" alt="" width="36" height="36">
+			<div>
+				<h1>Wortwirbel</h1>
+				<p class="subtitle" data-t="subtitle"></p>
+			</div>
+		</div>
+		<div class="tools">
+			<button id="theme" class="icon-button" type="button">
+				<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+				<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+			</button>
+			<div id="language" class="switch" role="group" aria-label="Sprache / Language">
+				<button type="button" data-language="de" lang="de" title="Deutsch">DE</button>
+				<button type="button" data-language="en" lang="en" title="English">EN</button>
+			</div>
+		</div>
+	</header>
+
+	<p id="banner" class="banner" hidden></p>
+
+	<main>
+		<section id="home" class="screen" hidden>
+			<div class="hero" aria-hidden="true">
+				<div class="hero-row">
+					<span class="die" style="--i: 0; --tilt: -4deg">W</span><span class="die" style="--i: 1; --tilt: 3deg">O</span><span class="die" style="--i: 2; --tilt: -2deg">R</span><span class="die" style="--i: 3; --tilt: 5deg">T</span>
+				</div>
+				<div class="hero-row">
+					<span class="die" style="--i: 4; --tilt: -3deg">W</span><span class="die" style="--i: 5; --tilt: 2deg">I</span><span class="die" style="--i: 6; --tilt: -5deg">R</span><span class="die" style="--i: 7; --tilt: 4deg">B</span><span class="die" style="--i: 8; --tilt: -1deg">E</span><span class="die" style="--i: 9; --tilt: 3deg">L</span>
+				</div>
+			</div>
+			<div class="card">
+				<label class="field">
+					<span data-t="yourName"></span>
+					<input id="name" maxlength="20" autocomplete="nickname" enterkeyhint="done">
+				</label>
+				<button id="create" class="big" type="button" data-t="create"></button>
+				<p class="divider"><span data-t="or"></span></p>
+				<form id="join-form" class="join">
+					<label class="field">
+						<span data-t="roomCode"></span>
+						<input id="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+					</label>
+					<button type="submit" class="secondary" data-t="join"></button>
+				</form>
+			</div>
+			<ol class="steps">
+				<li><strong data-t="step1Title"></strong><span data-t="step1"></span></li>
+				<li><strong data-t="step2Title"></strong><span data-t="step2"></span></li>
+				<li><strong data-t="step3Title"></strong><span data-t="step3"></span></li>
+			</ol>
+		</section>
+
+		<section id="lobby" class="screen" hidden>
+			<div class="card room">
+				<span class="label" data-t="room"></span>
+				<button id="lobby-code" class="room-code" type="button"></button>
+				<p class="help" data-t="tapToCopy"></p>
+				<button id="share" type="button" class="secondary" data-t="share" hidden></button>
+			</div>
+
+			<h2 data-t="players"></h2>
+			<ul id="lobby-players" class="people"></ul>
+
+			<button id="start" class="big" type="button" data-t="start"></button>
+			<p id="lobby-wait" class="waiting"></p>
+
+			<h2 data-t="settings"></h2>
+			<div id="settings" class="settings card">
+				<label class="field">
+					<span data-t="boardLanguage"></span>
+					<select id="setting-language">
+						<option value="de" data-t="langDe"></option>
+						<option value="en" data-t="langEn"></option>
+					</select>
+				</label>
+				<label class="field">
+					<span data-t="size"></span>
+					<select id="setting-size">
+						<option value="4">4 × 4</option>
+						<option value="5">5 × 5</option>
+					</select>
+				</label>
+				<label class="field">
+					<span data-t="minLength"></span>
+					<select id="setting-min-length">
+						<option value="3"></option>
+						<option value="4"></option>
+					</select>
+				</label>
+				<label class="field">
+					<span data-t="duration"></span>
+					<select id="setting-seconds">
+						<option value="120"></option>
+						<option value="180"></option>
+						<option value="240"></option>
+					</select>
+				</label>
+			</div>
+			<p id="settings-summary" class="summary"></p>
+
+			<button id="leave-lobby" type="button" class="ghost leave" data-t="leave"></button>
+		</section>
+
+		<section id="play" class="screen" hidden>
+			<div class="status">
+				<span id="timer" class="timer">0:00</span>
+				<ul id="others" class="others"></ul>
+			</div>
+			<div class="timebar"><span id="timebar"></span></div>
+			<p id="current" class="current" aria-live="polite"><span id="current-word"></span><span id="current-points" class="points-badge"></span></p>
+			<div class="board-wrap">
+				<div id="board" class="board"></div>
+				<svg id="trail" class="trail" aria-hidden="true"><polyline/></svg>
+				<div id="countdown" class="overlay countdown" hidden></div>
+				<div id="time-up" class="overlay time-up" hidden><span data-t="timeUp"></span></div>
+			</div>
+			<div class="found">
+				<span id="my-count" class="found-count"></span>
+				<ul id="my-words" class="chips"></ul>
+			</div>
+			<p id="play-help" class="help" data-t="playHelp"></p>
+		</section>
+
+		<section id="review" class="screen" hidden>
+			<div class="review-head">
+				<h2 id="review-title"></h2>
+				<p id="round-winner" class="winner"></p>
+			</div>
+			<ol id="scores" class="scores"></ol>
+			<p class="legend">
+				<span class="legend-item shared" data-t="shared"></span>
+				<span class="legend-item rejected" data-t="rejected"></span>
+				<span data-t="reviewHelp"></span>
+			</p>
+			<div id="review-words" class="review-grid"></div>
+			<button id="next" class="big" type="button" data-t="nextRound"></button>
+			<p id="review-wait" class="waiting"></p>
+			<button id="leave-review" type="button" class="ghost leave" data-t="leave"></button>
+		</section>
+	</main>
+
+	<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
