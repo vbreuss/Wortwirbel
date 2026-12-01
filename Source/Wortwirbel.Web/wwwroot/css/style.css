@@ -397,6 +397,51 @@ select {
 	color: var(--text);
 }
 
+/* Footer and legal page */
+
+.footer {
+	padding: 0 16px 24px;
+	text-align: center;
+	font-size: 0.85rem;
+}
+
+body[data-screen="play"] .footer {
+	display: none;
+}
+
+.footer a,
+.legal a {
+	color: var(--muted);
+}
+
+a.brand {
+	color: inherit;
+	text-decoration: none;
+}
+
+.legal {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.legal article {
+	gap: 0;
+}
+
+.legal h2 {
+	margin: 8px 0 4px;
+	font-size: 1.3rem;
+}
+
+.legal h3 {
+	margin: 14px 0 2px;
+}
+
+.legal p {
+	margin: 4px 0;
+}
+
 /* Home */
 
 .hero {
