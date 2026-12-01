@@ -13,7 +13,10 @@ builder.Services.AddSignalR().AddJsonProtocol(options =>
 var app = builder.Build();
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+	OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+});
 app.MapHub<GameHub>("/hub");
 
 app.Run();
