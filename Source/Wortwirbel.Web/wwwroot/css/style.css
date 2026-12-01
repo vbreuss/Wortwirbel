@@ -438,8 +438,8 @@ a.brand {
 	text-decoration: none;
 }
 
-html[lang="de"] body [lang="en"],
-html[lang="en"] body [lang="de"] {
+html[lang="de"] .legal-page [lang="en"],
+html[lang="en"] .legal-page [lang="de"] {
 	display: none;
 }
 
