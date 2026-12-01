@@ -4,7 +4,6 @@
 	const $ = id => document.getElementById(id);
 	const SCREENS = { lobby: "lobby", playing: "play", review: "review" };
 	const SETTINGS = [["setting-language", "language"], ["setting-size", "size"], ["setting-min-length", "minLength"], ["setting-seconds", "seconds"]];
-	const PLAYER_COLORS = 8;
 	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 	const darkScheme = matchMedia("(prefers-color-scheme: dark)");
 
@@ -116,12 +115,8 @@
 		return length <= 4 ? 1 : length === 5 ? 2 : length === 6 ? 3 : length === 7 ? 5 : 11;
 	}
 
-	function playerIndex(id) {
-		return Math.max(0, view.players.findIndex(player => player.id === id)) % PLAYER_COLORS;
-	}
-
 	function colorOf(id) {
-		return `var(--p${playerIndex(id)})`;
+		return `var(--p${view.players.find(player => player.id === id)?.color ?? 0})`;
 	}
 
 	function nameOf(id) {
@@ -313,7 +308,7 @@
 		$("review-wait").textContent = me.host ? "" : t.waitNext(host?.name ?? "");
 		if (celebratedRound !== view.round && winners.length) {
 			celebratedRound = view.round;
-			confetti(winners.map(player => getComputedStyle(document.documentElement).getPropertyValue(`--p${playerIndex(player.id)}`)));
+			confetti(winners.map(player => getComputedStyle(document.documentElement).getPropertyValue(`--p${player.color}`)));
 		}
 	}
 

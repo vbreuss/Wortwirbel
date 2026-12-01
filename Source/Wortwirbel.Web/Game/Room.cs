@@ -31,11 +31,14 @@ public sealed record RoomSettings(BoardLanguage Language, int Size, int MinLengt
 	public bool IsValid => Size is 4 or 5 && MinLength is 3 or 4 && Seconds is 120 or 180 or 240;
 }
 
-public sealed class Player(string id, string name)
+public sealed class Player(string id, string name, int color)
 {
 	public string Id { get; } = id;
 
 	public string Name { get; } = name;
+
+	/// <summary>Stays the same for the whole visit, so the others recognise a player after a reconnect or when someone else leaves.</summary>
+	public int Color { get; } = color;
 
 	/// <summary>Every open tab or device of this player, so all of them stay up to date.</summary>
 	public HashSet<string> Connections { get; } = [];
@@ -120,7 +123,8 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 				return new JoinOutcome(null, JoinError.Full);
 			}
 
-			var joined = new Player(Guid.NewGuid().ToString("N"), name);
+			var color = Enumerable.Range(0, MaxPlayers).First(free => players.All(player => player.Color != free));
+			var joined = new Player(Guid.NewGuid().ToString("N"), name, color);
 			joined.Connections.Add(connectionId);
 			players.Add(joined);
 			lastActivity = time.GetUtcNow();
@@ -357,6 +361,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 			players.Select(player => new PlayerView(
 				player.Id,
 				player.Name,
+				player.Color,
 				player.IsConnected,
 				player == host,
 				player.Words.Count,

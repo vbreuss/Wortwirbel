@@ -49,6 +49,24 @@ public class RoomTests
 	}
 
 	[Test]
+	public async Task Join_AfterSomeoneLeft_ShouldKeepColorsAndReuseTheFreeOne()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		var cleo = Join("Cleo");
+
+		room.Leave(ben);
+		room.Disconnect("connection-Anna");
+		room.Rejoin(anna, "anna-again");
+		var dan = Join("Dan");
+		var colors = ViewOf(cleo).Players.ToDictionary(player => player.Id, player => player.Color);
+
+		await That(colors[anna]).IsEqualTo(0);
+		await That(colors[cleo]).IsEqualTo(2).Because("a player must keep their color when someone before them leaves");
+		await That(colors[dan]).IsEqualTo(1).Because("a newcomer takes the color that became free");
+	}
+
+	[Test]
 	public async Task Start_ByPlayerWhoIsNotHost_ShouldBeIgnored()
 	{
 		Join("Anna");

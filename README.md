@@ -26,7 +26,7 @@ The tests in `Tests/Wortwirbel.Web.Tests` use TUnit and aweXpect. Game rules are
 ## How it works
 
 - **Rooms live in memory** (`Hubs/RoomRegistry.cs`). A restart of the app, or IIS recycling an idle app pool, ends every running game; the browsers then return to the start page. Rooms without connected players are removed after an hour.
-- **Rejoining:** each browser keeps its room code and player id in `localStorage`, so a reload or a lost connection puts the player back into the same round with their words. A player can be connected in several tabs or devices at once.
+- **Rejoining:** each browser keeps its room code and player id in `localStorage`, so a reload or a lost connection puts the player back into the same round with their words. A player can be connected in several tabs or devices at once, and keeps their color until they leave the room.
 - **Privacy:** the page loads nothing from other hosts (the SignalR client is in `wwwroot/lib/signalr`), and the server stores nothing on disk.
 
 ## Deployment
