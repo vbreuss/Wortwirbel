@@ -71,6 +71,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 	private readonly Lock gate = new();
 	private readonly List<Player> players = [];
 	private readonly Dictionary<string, HashSet<string>> rejects = [];
+	private readonly HashSet<string> ready = [];
 	private DateTimeOffset lastActivity = time.GetUtcNow();
 	private ITimer? timer;
 
@@ -157,6 +158,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 			}
 
 			lastActivity = time.GetUtcNow();
+			ContinueWhenAllReady();
 		}
 	}
 
@@ -165,10 +167,13 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 		lock (gate)
 		{
 			players.RemoveAll(player => player.Id == playerId);
+			ready.Remove(playerId);
 			foreach (var voters in rejects.Values)
 			{
 				voters.Remove(playerId);
 			}
+
+			ContinueWhenAllReady();
 		}
 	}
 
@@ -203,21 +208,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 				return false;
 			}
 
-			var now = time.GetUtcNow();
-			Board = Board.Generate(Settings.Size, Settings.Language, random);
-			StartsAt = now + Countdown;
-			EndsAt = StartsAt + TimeSpan.FromSeconds(Settings.Seconds);
-			Round++;
-			Phase = Phase.Playing;
-			foreach (var player in players)
-			{
-				player.Words.Clear();
-			}
-
-			rejects.Clear();
-			var round = Round;
-			timer?.Dispose();
-			timer = time.CreateTimer(_ => End(round), null, EndsAt + Grace - now, Timeout.InfiniteTimeSpan);
+			Begin();
 			return true;
 		}
 	}
@@ -277,7 +268,24 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 		}
 	}
 
-	public bool NextRound(string playerId)
+	/// <summary>The next round starts as soon as every connected player agreed, so nobody is rushed out of the discussion.</summary>
+	public bool Ready(string playerId, bool isReady)
+	{
+		lock (gate)
+		{
+			if (Phase != Phase.Review || Find(playerId) is null)
+			{
+				return false;
+			}
+
+			var updated = isReady ? ready.Add(playerId) : ready.Remove(playerId);
+			ContinueWhenAllReady();
+			return updated;
+		}
+	}
+
+	/// <summary>Lets the host change the settings between rounds.</summary>
+	public bool OpenLobby(string playerId)
 	{
 		lock (gate)
 		{
@@ -286,14 +294,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 				return false;
 			}
 
-			var points = RoundPoints();
-			foreach (var player in players)
-			{
-				player.Total += points[player.Id];
-				player.Words.Clear();
-			}
-
-			rejects.Clear();
+			AddRoundPoints();
 			Board = null;
 			Phase = Phase.Lobby;
 			return true;
@@ -324,6 +325,49 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 		}
 
 		changed(this);
+	}
+
+	private void ContinueWhenAllReady()
+	{
+		var connected = players.Where(player => player.IsConnected).ToList();
+		if (Phase == Phase.Review && connected.Count > 0 && connected.All(player => ready.Contains(player.Id)))
+		{
+			AddRoundPoints();
+			Begin();
+		}
+	}
+
+	private void AddRoundPoints()
+	{
+		var points = RoundPoints();
+		foreach (var player in players)
+		{
+			player.Total += points[player.Id];
+			player.Words.Clear();
+		}
+
+		rejects.Clear();
+		ready.Clear();
+	}
+
+	private void Begin()
+	{
+		var now = time.GetUtcNow();
+		Board = Board.Generate(Settings.Size, Settings.Language, random);
+		StartsAt = now + Countdown;
+		EndsAt = StartsAt + TimeSpan.FromSeconds(Settings.Seconds);
+		Round++;
+		Phase = Phase.Playing;
+		foreach (var player in players)
+		{
+			player.Words.Clear();
+		}
+
+		rejects.Clear();
+		ready.Clear();
+		var round = Round;
+		timer?.Dispose();
+		timer = time.CreateTimer(_ => End(round), null, EndsAt + Grace - now, Timeout.InfiniteTimeSpan);
 	}
 
 	private Player? Find(string playerId) => players.Find(player => player.Id == playerId);
@@ -363,6 +407,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 				player.Name,
 				player.Color,
 				player.IsConnected,
+				ready.Contains(player.Id),
 				player == host,
 				player.Words.Count,
 				points?[player.Id] ?? 0,

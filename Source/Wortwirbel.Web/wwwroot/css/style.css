@@ -315,6 +315,25 @@ summary:focus-visible {
 	align-self: center;
 }
 
+.row.center {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+#next[aria-pressed="true"] {
+	background: var(--accent-soft);
+	color: var(--text);
+	box-shadow: 0 4px 0 var(--line);
+}
+
+.tag.ready {
+	margin-left: 8px;
+	background: var(--ok);
+	color: var(--on-accent);
+}
+
 .field {
 	display: flex;
 	flex-direction: column;

@@ -63,7 +63,9 @@ public sealed class GameHub(RoomRegistry rooms, TimeProvider time) : Hub
 
 	public Task Vote(string word, bool reject) => ActAsync((room, playerId) => room.Vote(playerId, word, reject));
 
-	public Task NextRound() => ActAsync((room, playerId) => room.NextRound(playerId));
+	public Task Ready(bool isReady) => ActAsync((room, playerId) => room.Ready(playerId, isReady));
+
+	public Task OpenLobby() => ActAsync((room, playerId) => room.OpenLobby(playerId));
 
 	public async Task Leave()
 	{

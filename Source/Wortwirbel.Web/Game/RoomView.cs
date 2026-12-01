@@ -14,7 +14,7 @@ public sealed record RoomView(
 	string[] MyWords,
 	ReviewWord[]? Review);
 
-public sealed record PlayerView(string Id, string Name, int Color, bool Connected, bool Host, int WordCount, int RoundPoints, int Total);
+public sealed record PlayerView(string Id, string Name, int Color, bool Connected, bool Ready, bool Host, int WordCount, int RoundPoints, int Total);
 
 public sealed record BoardView(int Size, IReadOnlyList<string> Tiles);
 
