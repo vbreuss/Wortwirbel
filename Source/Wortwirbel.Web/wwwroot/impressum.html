@@ -8,13 +8,19 @@
 	<link rel="icon" href="favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="css/style.css">
 	<script>
+		let language = navigator.language.toLowerCase().startsWith("de") ? "de" : "en";
 		try {
 			const theme = localStorage.getItem("wortwirbel.theme");
 			if (theme === "light" || theme === "dark") {
 				document.documentElement.dataset.theme = theme;
 			}
+			language = ["de", "en"].includes(localStorage.getItem("wortwirbel.language")) ? localStorage.getItem("wortwirbel.language") : language;
 		} catch {
-			// The page then follows the system setting.
+			// The page then follows the system settings.
+		}
+		document.documentElement.lang = language;
+		if (language === "en") {
+			document.title = "Legal notice & privacy · Wortwirbel";
 		}
 	</script>
 </head>
@@ -24,7 +30,7 @@
 			<img src="favicon.svg" alt="" width="36" height="36">
 			<div>
 				<h1>Wortwirbel</h1>
-				<p class="subtitle">Zurück zum Spiel · Back to the game</p>
+				<p class="subtitle"><span lang="de">Zurück zum Spiel</span><span lang="en">Back to the game</span></p>
 			</div>
 		</a>
 	</header>

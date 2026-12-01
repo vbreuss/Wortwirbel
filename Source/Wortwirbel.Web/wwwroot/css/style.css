@@ -419,6 +419,11 @@ a.brand {
 	text-decoration: none;
 }
 
+html[lang="de"] body [lang="en"],
+html[lang="en"] body [lang="de"] {
+	display: none;
+}
+
 .legal {
 	display: flex;
 	flex-direction: column;
