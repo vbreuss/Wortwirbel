@@ -1,5 +1,52 @@
 "use strict";
 
+const isNeighbour = (size, a, b) => a !== b
+	&& Math.abs(Math.floor(a / size) - Math.floor(b / size)) <= 1
+	&& Math.abs((a % size) - (b % size)) <= 1;
+
+/** Connects the middles of the given tiles with a line, so a word's path can be followed across the board. */
+function drawTrail(trail, board, path) {
+	const area = trail.getBoundingClientRect();
+	const points = path.map(index => {
+		const box = board.children[index].getBoundingClientRect();
+		return `${box.left - area.left + box.width / 2},${box.top - area.top + box.height / 2}`;
+	});
+	trail.setAttribute("viewBox", `0 0 ${area.width} ${area.height}`);
+	trail.firstElementChild.setAttribute("points", points.join(" "));
+}
+
+/** Finds the tiles a word was traced through, the same way the server checks it, or an empty list. */
+function tracePath(board, word) {
+	const used = new Set();
+	const visit = (index, at) => {
+		const tile = board.tiles[index];
+		if (used.has(index) || !word.startsWith(tile, at)) {
+			return null;
+		}
+		const next = at + tile.length;
+		if (next === word.length) {
+			return [index];
+		}
+		used.add(index);
+		for (let neighbour = 0; neighbour < board.tiles.length; neighbour++) {
+			const rest = isNeighbour(board.size, index, neighbour) ? visit(neighbour, next) : null;
+			if (rest) {
+				used.delete(index);
+				return [index, ...rest];
+			}
+		}
+		used.delete(index);
+		return null;
+	};
+	for (let index = 0; index < board.tiles.length; index++) {
+		const path = visit(index, 0);
+		if (path) {
+			return path;
+		}
+	}
+	return [];
+}
+
 /**
  * Draws the letter dice and turns input into words: a drag across neighbouring tiles, taps on one tile after another
  * (tapping the last one again sends the word), or typing on a keyboard. A trail connects the picked tiles.
@@ -16,25 +63,13 @@ function createWordBoard(element, trail, onWord, onChange) {
 
 	const word = () => typed || path.map(index => tiles[index]).join("");
 
-	const adjacent = (a, b) => a !== b
-		&& Math.abs(Math.floor(a / size) - Math.floor(b / size)) <= 1
-		&& Math.abs((a % size) - (b % size)) <= 1;
-
-	function drawTrail() {
-		const area = trail.getBoundingClientRect();
-		const points = path.map(index => {
-			const box = element.children[index].getBoundingClientRect();
-			return `${box.left - area.left + box.width / 2},${box.top - area.top + box.height / 2}`;
-		});
-		trail.setAttribute("viewBox", `0 0 ${area.width} ${area.height}`);
-		trail.firstElementChild.setAttribute("points", points.join(" "));
-	}
+	const adjacent = (a, b) => isNeighbour(size, a, b);
 
 	function update() {
 		for (const tile of element.children) {
 			tile.classList.toggle("picked", path.includes(Number(tile.dataset.index)));
 		}
-		drawTrail();
+		drawTrail(trail, element, path);
 		onChange(word());
 	}
 

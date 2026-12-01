@@ -150,7 +150,16 @@
 				<span class="legend-item rejected" data-t="rejected"></span>
 				<span data-t="reviewHelp"></span>
 			</p>
-			<div id="review-words" class="review-grid"></div>
+			<div class="review-body">
+				<div class="review-board">
+					<div class="board-wrap">
+						<div id="review-board" class="board"></div>
+						<svg id="review-trail" class="trail" aria-hidden="true"><polyline/></svg>
+					</div>
+					<p id="review-shown" class="shown-word" aria-live="polite"></p>
+				</div>
+				<div id="review-words" class="review-grid"></div>
+			</div>
 			<button id="next" class="big" type="button"></button>
 			<p id="review-wait" class="waiting"></p>
 			<div class="row center">

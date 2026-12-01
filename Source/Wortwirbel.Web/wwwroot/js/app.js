@@ -41,6 +41,9 @@
 	let lastCountdown = null;
 	let celebratedRound = 0;
 	let revealedRound = 0;
+	let reviewRound = 0;
+	let shownWord = null;
+	let hoveredWord = null;
 	const collapsed = new Set();
 
 	const roomInLink = (new URLSearchParams(location.search).get("raum") ?? "").toUpperCase();
@@ -316,6 +319,31 @@
 			celebratedRound = view.round;
 			confetti(winners.map(player => getComputedStyle(document.documentElement).getPropertyValue(`--p${player.color}`)));
 		}
+		showReviewBoard();
+	}
+
+	/** Shows the round's board in the review, with the path of the word tapped last, so everyone can see what they overlooked. */
+	function showReviewBoard() {
+		const board = $("review-board");
+		if (reviewRound !== view.round) {
+			reviewRound = view.round;
+			shownWord = null;
+			hoveredWord = null;
+			board.style.setProperty("--size", view.board.size);
+			board.replaceChildren(...view.board.tiles.map((letter, index) => {
+				const tile = element("div", "tile", letter === "QU" ? "Qu" : letter);
+				tile.style.setProperty("--tilt", `${((index * 7) % 5 - 2) * 1.3}deg`);
+				return tile;
+			}));
+		}
+		const word = view.review.find(entry => entry.word === (hoveredWord ?? shownWord));
+		const path = word ? tracePath(view.board, word.word) : [];
+		[...board.children].forEach((tile, index) => tile.classList.toggle("picked", path.includes(index)));
+		drawTrail($("review-trail"), board, path);
+		$("review-shown").textContent = word ? `${word.word} · ${word.foundBy.map(nameOf).join(", ")}` : t.tapToShow;
+		for (const button of document.querySelectorAll(".verdicts .word")) {
+			button.setAttribute("aria-pressed", String(button.textContent === shownWord));
+		}
 	}
 
 	function reviewItem(word) {
@@ -323,7 +351,23 @@
 		const rejectedByMe = word.rejectedBy.includes(view.myId);
 		const item = element("li", word.shared ? "shared" : word.rejected ? "rejected" : word.rejectedBy.length ? "doubted" : "");
 		const label = element("span", "label");
-		label.append(element("span", "word", word.word));
+		const show = element("button", "word", word.word);
+		show.type = "button";
+		show.addEventListener("click", () => {
+			shownWord = shownWord === word.word ? null : word.word;
+			showReviewBoard();
+		});
+		show.addEventListener("pointerenter", event => {
+			if (event.pointerType === "mouse") {
+				hoveredWord = word.word;
+				showReviewBoard();
+			}
+		});
+		show.addEventListener("pointerleave", () => {
+			hoveredWord = null;
+			showReviewBoard();
+		});
+		label.append(show);
 		if (!word.shared && word.rejectedBy.length) {
 			const doubters = element("span", "doubters", "✗ ");
 			word.rejectedBy.forEach((id, index) => {
@@ -539,6 +583,11 @@
 	$("to-lobby").addEventListener("click", () => invoke("OpenLobby"));
 	$("leave-lobby").addEventListener("click", leave);
 	$("leave-review").addEventListener("click", leave);
+	addEventListener("resize", () => {
+		if (view?.phase === "review") {
+			showReviewBoard();
+		}
+	});
 
 	$("name").value = storage.get("wortwirbel.name") ?? "";
 	$("code").value = roomInLink;

@@ -17,6 +17,18 @@ public class PageTests
 	}
 
 	[Test]
+	public async Task Scripts_ShouldBeCheckedForUpdatesOnEveryLoad()
+	{
+		await using var factory = new TestFactory();
+		var client = factory.CreateClient();
+
+		var script = await client.GetAsync("/js/board.js");
+
+		await That(script.Headers.CacheControl?.NoCache).IsTrue()
+			.Because("after a deploy, a cached old script next to a new one breaks the page");
+	}
+
+	[Test]
 	public async Task StartPage_ShouldLinkToLegalNotice()
 	{
 		await using var factory = new TestFactory();
