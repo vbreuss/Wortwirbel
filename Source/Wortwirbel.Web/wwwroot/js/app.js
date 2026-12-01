@@ -4,6 +4,8 @@
 	const $ = id => document.getElementById(id);
 	const SCREENS = { lobby: "lobby", playing: "play", review: "review" };
 	const SETTINGS = [["setting-language", "language"], ["setting-size", "size"], ["setting-min-length", "minLength"], ["setting-seconds", "seconds"]];
+	/** Words that can be traced on the start page dice, where WORT sits centered over WIRBEL, as indices of the dice. */
+	const HERO_WORDS = [["IRRE", [5, 6, 2, 8]], ["ROBE", [6, 1, 7, 8]], ["OBER", [1, 7, 8, 2]], ["LEBT", [9, 8, 7, 3]]];
 	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 	const darkScheme = matchMedia("(prefers-color-scheme: dark)");
 
@@ -596,4 +598,30 @@
 	show(session ? null : "home");
 	setInterval(tick, 200);
 	connect();
+
+	const heroDice = { children: [...document.querySelectorAll(".hero .die")] };
+	let heroIndex = 0;
+
+	function showHeroWord() {
+		const [word, path] = HERO_WORDS[heroIndex];
+		heroDice.children.forEach((die, index) => die.classList.toggle("picked", path.includes(index)));
+		$("hero-word").textContent = word;
+		replay($("hero-word").parentElement, "pop");
+		replay($("hero-trail"), "draw");
+	}
+
+	/** Follows the bobbing dice, so the trail stays on them. */
+	function followHeroDice() {
+		if (document.body.dataset.screen === "home") {
+			drawTrail($("hero-trail"), heroDice, HERO_WORDS[heroIndex][1]);
+		}
+		requestAnimationFrame(followHeroDice);
+	}
+
+	showHeroWord();
+	followHeroDice();
+	setInterval(() => {
+		heroIndex = (heroIndex + 1) % HERO_WORDS.length;
+		showHeroWord();
+	}, 3000);
 })();

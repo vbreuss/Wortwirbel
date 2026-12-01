@@ -469,6 +469,7 @@ html[lang="en"] .legal-page [lang="de"] {
 /* Home */
 
 .hero {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -497,10 +498,34 @@ html[lang="en"] .legal-page [lang="de"] {
 	animation-delay: calc(var(--i) * -0.28s);
 }
 
-.hero-row:last-child .die:nth-child(odd) {
+.die.picked {
 	background: var(--accent);
 	box-shadow: 0 4px 0 var(--accent-strong), 0 6px 14px rgb(0 0 0 / 0.15);
 	color: var(--on-accent);
+	transition: background 0.3s, color 0.3s;
+}
+
+.hero .trail polyline {
+	stroke-width: 7;
+}
+
+.hero .trail.draw polyline {
+	stroke-dasharray: 1;
+	animation: draw 0.7s ease-out;
+}
+
+.hero-word {
+	margin: 4px 0 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 1.8rem;
+	font-weight: 900;
+	letter-spacing: 0.12em;
+}
+
+.hero-word.pop {
+	animation: pop 0.4s;
 }
 
 .divider {
@@ -1375,6 +1400,12 @@ html[lang="en"] .legal-page [lang="de"] {
 @keyframes fall {
 	to {
 		transform: translate(var(--drift), 105vh) rotate(var(--spin));
+	}
+}
+
+@keyframes draw {
+	from {
+		stroke-dashoffset: 1;
 	}
 }
 
