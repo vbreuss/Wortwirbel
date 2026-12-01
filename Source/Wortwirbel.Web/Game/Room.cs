@@ -222,9 +222,13 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 		}
 	}
 
+	/// <summary>The board has no umlauts, so a word typed with them is spelled the way it can be traced.</summary>
+	public static string Normalize(string word) => word.Trim().ToUpperInvariant()
+		.Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS").Replace("ẞ", "SS");
+
 	public SubmitResult Submit(string playerId, string word)
 	{
-		word = word.Trim().ToUpperInvariant();
+		word = Normalize(word);
 		lock (gate)
 		{
 			var player = Find(playerId);

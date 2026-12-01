@@ -117,6 +117,15 @@ public class RoomTests
 	}
 
 	[Test]
+	[Arguments("für", "FUER")]
+	[Arguments(" Größe ", "GROESSE")]
+	[Arguments("Äste", "AESTE")]
+	public async Task Normalize_ShouldSpellUmlautsLikeOnTheBoard(string typed, string expected)
+	{
+		await That(Room.Normalize(typed)).IsEqualTo(expected);
+	}
+
+	[Test]
 	public async Task Submit_ShouldRejectShortRepeatedAndUntraceableWords()
 	{
 		var anna = Join("Anna");
