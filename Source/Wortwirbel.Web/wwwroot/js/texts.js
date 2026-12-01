@@ -69,6 +69,7 @@ const TEXTS = {
 			notFound: "Diesen Raum gibt es nicht (mehr).",
 		},
 		offlineNow: "Keine Verbindung – verbinde neu …",
+		legal: "Impressum & Datenschutz",
 	},
 	en: {
 		code: "en",
@@ -138,5 +139,6 @@ const TEXTS = {
 			notFound: "This room doesn't exist (anymore).",
 		},
 		offlineNow: "No connection – reconnecting …",
+		legal: "Legal notice & privacy",
 	},
 };
