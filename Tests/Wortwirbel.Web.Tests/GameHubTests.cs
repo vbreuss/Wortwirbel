@@ -17,14 +17,14 @@ public class GameHubTests
 
 		await anna.Connection.InvokeAsync("StartRound");
 		var playing = await ben.WaitForAsync(view => view.Phase == Phase.Playing);
-		factory.Time.Advance(Room.Countdown);
+		factory.Time.TimeProvider.AdvanceBy(Room.Countdown);
 		var tiles = playing.Board!.Tiles;
 		var shared = tiles[0] + tiles[1] + tiles[2];
 		var own = shared + tiles[3];
 		var annaShared = await anna.Connection.InvokeAsync<SubmitResult>("SubmitWord", shared);
 		await anna.Connection.InvokeAsync<SubmitResult>("SubmitWord", own);
 		await ben.Connection.InvokeAsync<SubmitResult>("SubmitWord", shared.ToLowerInvariant());
-		factory.Time.Advance(TimeSpan.FromSeconds(playing.Settings.Seconds) + Room.Grace);
+		factory.Time.TimeProvider.AdvanceBy(TimeSpan.FromSeconds(playing.Settings.Seconds) + Room.Grace);
 		var review = await ben.WaitForAsync(view => view.Phase == Phase.Review);
 
 		await That(joined.Error).IsNull().Because("room codes are typed in any case");
@@ -54,7 +54,7 @@ public class GameHubTests
 		var created = await first.Connection.InvokeAsync<JoinResult>("CreateRoom", "Anna", BoardLanguage.De);
 		await first.Connection.InvokeAsync("StartRound");
 		var playing = await first.WaitForAsync(view => view.Phase == Phase.Playing);
-		factory.Time.Advance(Room.Countdown);
+		factory.Time.TimeProvider.AdvanceBy(Room.Countdown);
 		var word = playing.Board!.Tiles[0] + playing.Board.Tiles[1] + playing.Board.Tiles[2];
 		await first.Connection.InvokeAsync<SubmitResult>("SubmitWord", word);
 		await first.DisposeAsync();
@@ -72,7 +72,7 @@ public class GameHubTests
 	public async Task ServerTime_ShouldReturnServerClockInUnixMilliseconds()
 	{
 		await using var factory = new TestFactory();
-		factory.Time.SetUtcNow(new DateTimeOffset(2026, 12, 1, 20, 15, 0, TimeSpan.Zero));
+		factory.Time.TimeProvider.SetTo(new DateTime(2026, 12, 1, 20, 15, 0, DateTimeKind.Utc));
 		await using var anna = await factory.ConnectAsync();
 
 		var serverTime = await anna.Connection.InvokeAsync<long>("ServerTime");

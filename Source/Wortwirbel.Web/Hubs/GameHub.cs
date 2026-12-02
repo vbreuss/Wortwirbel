@@ -1,17 +1,18 @@
 using Microsoft.AspNetCore.SignalR;
+using Testably.Abstractions;
 using Wortwirbel.Web.Game;
 
 namespace Wortwirbel.Web.Hubs;
 
 public sealed record JoinResult(string? Code, string? PlayerId, JoinError? Error);
 
-public sealed class GameHub(RoomRegistry rooms, TimeProvider time) : Hub
+public sealed class GameHub(RoomRegistry rooms, ITimeSystem time) : Hub
 {
 	private const string RoomKey = "room";
 	private const string PlayerKey = "player";
 
 	/// <summary>Lets each browser measure how far its clock is off, so every round starts and ends at the same moment for everyone.</summary>
-	public long ServerTime() => time.GetUtcNow().ToUnixTimeMilliseconds();
+	public long ServerTime() => time.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
 	public async Task<JoinResult> CreateRoom(string name, BoardLanguage language)
 	{
