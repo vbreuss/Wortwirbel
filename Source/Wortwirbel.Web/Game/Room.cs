@@ -57,7 +57,8 @@ public readonly record struct JoinOutcome(Player? Player, JoinError? Error);
 ///     and a review where shared words are struck and everyone votes on the words they doubt.
 /// </summary>
 /// <remarks>The host is always the earliest player who is still connected, so a room never waits for someone who dropped out.</remarks>
-public sealed class Room(string code, BoardLanguage language, TimeProvider time, Random random, Action<Room> changed)
+/// <param name="roundLength">Replaces the round length from the settings, so a round can be played through quickly in local tests.</param>
+public sealed class Room(string code, BoardLanguage language, TimeProvider time, Random random, Action<Room> changed, TimeSpan? roundLength = null)
 {
 	public const int MaxPlayers = 8;
 	public const int MaxNameLength = 20;
@@ -370,7 +371,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 		var now = time.GetUtcNow();
 		Board = Board.Generate(Settings.Size, Settings.Language, random);
 		StartsAt = now + Countdown;
-		EndsAt = StartsAt + TimeSpan.FromSeconds(Settings.Seconds);
+		EndsAt = StartsAt + (roundLength ?? TimeSpan.FromSeconds(Settings.Seconds));
 		Round++;
 		Phase = Phase.Playing;
 		foreach (var player in players)
