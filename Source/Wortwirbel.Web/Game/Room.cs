@@ -72,6 +72,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 	private readonly List<Player> players = [];
 	private readonly Dictionary<string, HashSet<string>> rejects = [];
 	private readonly HashSet<string> ready = [];
+	private readonly Dictionary<string, int> totalsOfLeft = new(StringComparer.OrdinalIgnoreCase);
 	private DateTimeOffset lastActivity = time.GetUtcNow();
 	private ITimer? timer;
 
@@ -126,6 +127,11 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 
 			var color = Enumerable.Range(0, MaxPlayers).First(free => players.All(player => player.Color != free));
 			var joined = new Player(Guid.NewGuid().ToString("N"), name, color);
+			if (totalsOfLeft.Remove(name, out var total))
+			{
+				joined.Total = total;
+			}
+
 			joined.Connections.Add(connectionId);
 			players.Add(joined);
 			lastActivity = time.GetUtcNow();
@@ -166,7 +172,12 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 	{
 		lock (gate)
 		{
-			players.RemoveAll(player => player.Id == playerId);
+			if (Find(playerId) is { } leaving)
+			{
+				totalsOfLeft[leaving.Name] = leaving.Total;
+				players.Remove(leaving);
+			}
+
 			ready.Remove(playerId);
 			foreach (var voters in rejects.Values)
 			{
