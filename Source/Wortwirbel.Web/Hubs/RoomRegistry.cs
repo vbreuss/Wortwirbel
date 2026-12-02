@@ -5,8 +5,9 @@ using Wortwirbel.Web.Game;
 namespace Wortwirbel.Web.Hubs;
 
 /// <summary>Keeps the rooms in memory: a restart of the app ends every running game.</summary>
-public sealed class RoomRegistry(IHubContext<GameHub> hub, TimeProvider time)
+public sealed class RoomRegistry(IHubContext<GameHub> hub, TimeProvider time, IConfiguration configuration)
 {
+	private readonly TimeSpan? roundLength = configuration.GetValue<int?>("RoundSeconds") is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
 	private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 	private static readonly TimeSpan AbandonedAfter = TimeSpan.FromHours(1);
 	private readonly ConcurrentDictionary<string, Room> rooms = new();
@@ -21,7 +22,7 @@ public sealed class RoomRegistry(IHubContext<GameHub> hub, TimeProvider time)
 		while (true)
 		{
 			var code = string.Concat(Enumerable.Range(0, 4).Select(_ => CodeLetters[Random.Shared.Next(CodeLetters.Length)]));
-			var room = new Room(code, language, time, Random.Shared, changed => _ = PublishAsync(changed));
+			var room = new Room(code, language, time, Random.Shared, changed => _ = PublishAsync(changed), roundLength);
 			if (rooms.TryAdd(code, room))
 			{
 				return room;
