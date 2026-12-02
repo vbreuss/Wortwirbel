@@ -67,6 +67,23 @@ public class RoomTests
 	}
 
 	[Test]
+	public async Task Join_AfterLeavingWithSameName_ShouldRestoreTotal()
+	{
+		var anna = Join("Anna");
+		var ben = Join("Ben");
+		StartRound(anna);
+		var word = Word(0, 1, 2, 3);
+		room.Submit(ben, word);
+		EndRound();
+		room.OpenLobby(anna);
+
+		room.Leave(ben);
+		var returned = room.Join(" ben ", "ben-again").Player!;
+
+		await That(returned.Total).IsEqualTo(Scoring.Points(word)).Because("a player who left and comes back must not lose their points");
+	}
+
+	[Test]
 	public async Task Start_ByPlayerWhoIsNotHost_ShouldBeIgnored()
 	{
 		Join("Anna");
