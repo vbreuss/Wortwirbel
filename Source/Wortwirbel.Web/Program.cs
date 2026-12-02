@@ -1,11 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Testably.Abstractions;
 using Wortwirbel.Web.Game;
 using Wortwirbel.Web.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ITimeSystem>(new RealTimeSystem());
 builder.Services.AddSingleton<RoomRegistry>();
 builder.Services.AddSignalR().AddJsonProtocol(options =>
 	options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));

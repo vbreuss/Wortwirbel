@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
+using Testably.Abstractions;
 using Wortwirbel.Web.Game;
 
 namespace Wortwirbel.Web.Hubs;
 
 /// <summary>Keeps the rooms in memory: a restart of the app ends every running game.</summary>
-public sealed class RoomRegistry(IHubContext<GameHub> hub, TimeProvider time, IConfiguration configuration)
+public sealed class RoomRegistry(IHubContext<GameHub> hub, ITimeSystem time, IConfiguration configuration)
 {
 	private readonly TimeSpan? roundLength = configuration.GetValue<int?>("RoundSeconds") is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
 	private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ";

@@ -1,11 +1,11 @@
-using Microsoft.Extensions.Time.Testing;
+using Testably.Abstractions.Testing;
 using Wortwirbel.Web.Game;
 
 namespace Wortwirbel.Web.Tests;
 
 public class RoomTests
 {
-	private readonly FakeTimeProvider time = new();
+	private readonly MockTimeSystem time = new(options => options.DisableAutoAdvance());
 	private readonly List<Room> changes = [];
 	private readonly Room room;
 
@@ -126,7 +126,7 @@ public class RoomTests
 		room.Start(anna);
 
 		var early = room.Submit(anna, Word(0, 1, 2));
-		time.Advance(Room.Countdown);
+		time.TimeProvider.AdvanceBy(Room.Countdown);
 		var onTime = room.Submit(anna, Word(0, 1, 2));
 
 		await That(early).IsEqualTo(SubmitResult.NotRunning).Because("the letters are hidden until the countdown ends");
@@ -160,10 +160,10 @@ public class RoomTests
 		var anna = Join("Anna");
 		room.Start(anna);
 
-		time.Advance(Room.Countdown + TimeSpan.FromSeconds(room.Settings.Seconds) + Room.Grace - TimeSpan.FromMilliseconds(1));
+		time.TimeProvider.AdvanceBy(Room.Countdown + TimeSpan.FromSeconds(room.Settings.Seconds) + Room.Grace - TimeSpan.FromMilliseconds(1));
 		var lateWord = room.Submit(anna, Word(0, 1, 2));
 		var phaseBeforeEnd = room.Phase;
-		time.Advance(TimeSpan.FromMilliseconds(1));
+		time.TimeProvider.AdvanceBy(TimeSpan.FromMilliseconds(1));
 
 		await That(lateWord).IsEqualTo(SubmitResult.Accepted).Because("a word sent just before the end may arrive a little late");
 		await That(phaseBeforeEnd).IsEqualTo(Phase.Playing);
@@ -178,7 +178,7 @@ public class RoomTests
 		var anna = quick.Join("Anna", "connection-Anna").Player!.Id;
 		quick.Start(anna);
 
-		time.Advance(Room.Countdown + TimeSpan.FromSeconds(15) + Room.Grace);
+		time.TimeProvider.AdvanceBy(Room.Countdown + TimeSpan.FromSeconds(15) + Room.Grace);
 
 		await That(quick.Phase).IsEqualTo(Phase.Review).Because("local tests must not wait for a full round");
 	}
@@ -387,8 +387,8 @@ public class RoomTests
 	private void StartRound(string host)
 	{
 		room.Start(host);
-		time.Advance(Room.Countdown);
+		time.TimeProvider.AdvanceBy(Room.Countdown);
 	}
 
-	private void EndRound() => time.Advance(TimeSpan.FromSeconds(room.Settings.Seconds) + Room.Grace);
+	private void EndRound() => time.TimeProvider.AdvanceBy(TimeSpan.FromSeconds(room.Settings.Seconds) + Room.Grace);
 }

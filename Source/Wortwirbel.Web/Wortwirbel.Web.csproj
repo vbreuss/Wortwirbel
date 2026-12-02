@@ -8,6 +8,10 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Testably.Abstractions" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<None Include=".htaccess" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>
 
