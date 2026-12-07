@@ -1,3 +1,6 @@
+using Testably.Abstractions;
+using ITimer = Testably.Abstractions.TimeSystem.ITimer;
+
 namespace Wortwirbel.Web.Game;
 
 public enum Phase
@@ -58,7 +61,7 @@ public readonly record struct JoinOutcome(Player? Player, JoinError? Error);
 /// </summary>
 /// <remarks>The host is always the earliest player who is still connected, so a room never waits for someone who dropped out.</remarks>
 /// <param name="roundLength">Replaces the round length from the settings, so a round can be played through quickly in local tests.</param>
-public sealed class Room(string code, BoardLanguage language, TimeProvider time, Random random, Action<Room> changed, TimeSpan? roundLength = null)
+public sealed class Room(string code, BoardLanguage language, ITimeSystem time, Random random, Action<Room> changed, TimeSpan? roundLength = null)
 {
 	public const int MaxPlayers = 8;
 	public const int MaxNameLength = 20;
@@ -74,7 +77,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 	private readonly Dictionary<string, HashSet<string>> rejects = [];
 	private readonly HashSet<string> ready = [];
 	private readonly Dictionary<string, int> totalsOfLeft = new(StringComparer.OrdinalIgnoreCase);
-	private DateTimeOffset lastActivity = time.GetUtcNow();
+	private DateTimeOffset lastActivity = time.DateTimeOffset.UtcNow;
 	private ITimer? timer;
 
 	public string Code { get; } = code;
@@ -135,7 +138,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 
 			joined.Connections.Add(connectionId);
 			players.Add(joined);
-			lastActivity = time.GetUtcNow();
+			lastActivity = time.DateTimeOffset.UtcNow;
 			return new JoinOutcome(joined, null);
 		}
 	}
@@ -148,7 +151,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 			if (player is not null)
 			{
 				player.Connections.Add(connectionId);
-				lastActivity = time.GetUtcNow();
+				lastActivity = time.DateTimeOffset.UtcNow;
 			}
 
 			return player;
@@ -164,7 +167,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 				player.Connections.Remove(connectionId);
 			}
 
-			lastActivity = time.GetUtcNow();
+			lastActivity = time.DateTimeOffset.UtcNow;
 			ContinueWhenAllReady();
 		}
 	}
@@ -193,7 +196,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 	{
 		lock (gate)
 		{
-			return players.All(player => !player.IsConnected) && time.GetUtcNow() - lastActivity > after;
+			return players.All(player => !player.IsConnected) && time.DateTimeOffset.UtcNow - lastActivity > after;
 		}
 	}
 
@@ -235,7 +238,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 		lock (gate)
 		{
 			var player = Find(playerId);
-			var now = time.GetUtcNow();
+			var now = time.DateTimeOffset.UtcNow;
 			if (player is null || Phase != Phase.Playing || now < StartsAt || now > EndsAt + Grace)
 			{
 				return SubmitResult.NotRunning;
@@ -368,7 +371,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 
 	private void Begin()
 	{
-		var now = time.GetUtcNow();
+		var now = time.DateTimeOffset.UtcNow;
 		Board = Board.Generate(Settings.Size, Settings.Language, random);
 		StartsAt = now + Countdown;
 		EndsAt = StartsAt + (roundLength ?? TimeSpan.FromSeconds(Settings.Seconds));
@@ -383,7 +386,7 @@ public sealed class Room(string code, BoardLanguage language, TimeProvider time,
 		ready.Clear();
 		var round = Round;
 		timer?.Dispose();
-		timer = time.CreateTimer(_ => End(round), null, EndsAt + Grace - now, Timeout.InfiniteTimeSpan);
+		timer = time.Timer.New(_ => End(round), null, EndsAt + Grace - now, Timeout.InfiniteTimeSpan);
 	}
 
 	private Player? Find(string playerId) => players.Find(player => player.Id == playerId);
