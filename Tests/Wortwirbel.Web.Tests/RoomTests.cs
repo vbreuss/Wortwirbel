@@ -172,6 +172,18 @@ public class RoomTests
 	}
 
 	[Test]
+	public async Task Round_WithRoundLength_ShouldEndAfterItInsteadOfSettings()
+	{
+		var quick = new Room("WXYZ", BoardLanguage.De, time, new Random(1), changes.Add, TimeSpan.FromSeconds(15));
+		var anna = quick.Join("Anna", "connection-Anna").Player!.Id;
+		quick.Start(anna);
+
+		time.Advance(Room.Countdown + TimeSpan.FromSeconds(15) + Room.Grace);
+
+		await That(quick.Phase).IsEqualTo(Phase.Review).Because("local tests must not wait for a full round");
+	}
+
+	[Test]
 	public async Task View_WhilePlaying_ShouldShowOnlyOwnWords()
 	{
 		var anna = Join("Anna");
