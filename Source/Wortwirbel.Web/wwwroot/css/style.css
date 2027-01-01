@@ -812,6 +812,17 @@ html[lang="en"] .legal-page [lang="de"] {
 	animation: rise 0.7s forwards;
 }
 
+.current.ok.cheer {
+	color: inherit;
+	animation-duration: 1s;
+	animation-timing-function: ease-in;
+}
+
+.current.cheer .points-badge {
+	animation: cheer 0.5s;
+	font-size: 1.4rem;
+}
+
 .current.bad {
 	color: var(--bad);
 	animation: shake 0.4s, fade 0.7s 0.3s forwards;
@@ -872,6 +883,14 @@ html[lang="en"] .legal-page [lang="de"] {
 	box-shadow: 0 2px 0 color-mix(in srgb, var(--ok) 70%, black);
 	color: var(--on-accent);
 	transform: rotate(0deg) scale(1.06);
+}
+
+.tile.gold:not(.picked) {
+	background: var(--sun);
+	box-shadow: 0 2px 0 color-mix(in srgb, var(--sun) 65%, black), 0 0 0 3px #fff, 0 0 24px 6px var(--sun);
+	color: #2e2112;
+	z-index: 1;
+	animation: gild 0.5s calc(var(--step) * 50ms) backwards;
 }
 
 .tile.bad {
@@ -960,6 +979,23 @@ html[lang="en"] .legal-page [lang="de"] {
 	border: 1px solid var(--line);
 	font-weight: 800;
 	letter-spacing: 0.04em;
+}
+
+.chips li.gold,
+.verdicts .word.gold {
+	box-shadow: inset 0 0 0 2px var(--sun);
+}
+
+.chips li.star::after,
+.verdicts .word.star::after {
+	content: "★" / "";
+	display: inline-block;
+	margin-left: 5px;
+	color: var(--sun);
+}
+
+.verdicts .word.star[aria-pressed="true"]::after {
+	color: inherit;
 }
 
 .chips li.new {
@@ -1061,6 +1097,63 @@ html[lang="en"] .legal-page [lang="de"] {
 	font-variant-numeric: tabular-nums;
 }
 
+.top-words {
+	align-items: center;
+	border: 2px solid var(--sun);
+	text-align: center;
+}
+
+.top-words h3 {
+	margin: 0;
+	font-size: 1rem;
+	font-weight: 800;
+}
+
+.top-word {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+}
+
+.dice {
+	display: flex;
+	justify-content: center;
+	gap: 4px;
+	width: 100%;
+	padding: 4px;
+	background: transparent;
+}
+
+.dice .die {
+	flex: 0 1 40px;
+	width: auto;
+	min-width: 0;
+	border-radius: 20%;
+	font-size: clamp(0.9rem, 4.5vw, 1.4rem);
+	animation: none;
+}
+
+.top-words.reveal .die {
+	animation: flip 0.45s calc(var(--i) * 70ms) backwards;
+}
+
+.finders {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: 6px 12px;
+	font-weight: 700;
+}
+
+.finder {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
 .legend {
 	margin: 0;
 	color: var(--muted);
@@ -1134,6 +1227,11 @@ html[lang="en"] .legal-page [lang="de"] {
 
 .shown-word a {
 	color: var(--accent);
+}
+
+#review-trail.draw polyline {
+	stroke-dasharray: 1;
+	animation: draw 1s ease-out;
 }
 
 @media (min-width: 760px) {
@@ -1300,7 +1398,30 @@ html[lang="en"] .legal-page [lang="de"] {
 	animation: fall 2.8s cubic-bezier(0.3, 0.6, 0.6, 1) forwards;
 }
 
+.confetti.quick i {
+	animation-duration: 0.8s;
+}
+
 /* Motion */
+
+@keyframes cheer {
+	50% {
+		transform: scale(1.5);
+	}
+}
+
+@keyframes gild {
+	from {
+		background: var(--ok);
+		box-shadow: 0 2px 0 color-mix(in srgb, var(--ok) 70%, black);
+		color: var(--on-accent);
+	}
+
+	40% {
+		background: #fff;
+		transform: translateY(-14px) rotate(8deg) scale(1.2);
+	}
+}
 
 @keyframes bob {
 	50% {

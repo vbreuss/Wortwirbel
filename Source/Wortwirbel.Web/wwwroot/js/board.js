@@ -205,8 +205,11 @@ function createWordBoard(element, trail, onWord, onChange) {
 		},
 		flash(indices, kind) {
 			const flashed = indices.map(index => element.children[index]);
-			flashed.forEach(tile => tile.classList.add(kind));
-			setTimeout(() => flashed.forEach(tile => tile.classList.remove(kind)), 450);
+			flashed.forEach((tile, step) => {
+				tile.style.setProperty("--step", step);
+				tile.classList.add(kind);
+			});
+			setTimeout(() => flashed.forEach(tile => tile.classList.remove(kind)), kind === "gold" ? 650 + indices.length * 50 : 450);
 		},
 	};
 }
