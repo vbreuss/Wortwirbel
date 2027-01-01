@@ -1132,6 +1132,10 @@ html[lang="en"] .legal-page [lang="de"] {
 	text-align: center;
 }
 
+.shown-word a {
+	color: var(--accent);
+}
+
 @media (min-width: 760px) {
 	.review-body {
 		grid-template-columns: auto 1fr;
