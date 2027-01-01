@@ -342,7 +342,7 @@
 
 	/** Words of 3 or 4 letters are too common to celebrate, even if nobody found a longer one. */
 	function topWords() {
-		const candidates = view.review.filter(word => !word.rejected && word.word.length >= 5);
+		const candidates = view.review.filter(word => !word.shared && !word.rejected && word.word.length >= 5);
 		const longest = Math.max(...candidates.map(word => word.word.length));
 		return candidates.filter(word => word.word.length === longest);
 	}
@@ -376,7 +376,7 @@
 				const finder = element("span", "finder");
 				finder.append(avatar(player), player.name);
 				return finder;
-			}), element("span", "points-badge", word.shared ? t.shared : `+${word.points}`));
+			}), element("span", "points-badge", `+${word.points}`));
 			entry.append(show, finders);
 			return entry;
 		}));
