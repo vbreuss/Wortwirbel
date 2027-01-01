@@ -50,6 +50,8 @@
 	let reviewRound = 0;
 	let shownWord = null;
 	let hoveredWord = null;
+	let shownTopWords = "";
+	let followedWord = null;
 	const collapsed = new Set();
 
 	const roomInLink = (new URLSearchParams(location.search).get("raum") ?? "").toUpperCase();
@@ -122,6 +124,15 @@
 	function points(word) {
 		const length = word.length;
 		return length <= 4 ? 1 : length === 5 ? 2 : length === 6 ? 3 : length === 7 ? 5 : 11;
+	}
+
+	/** Umlauts take two tiles, so a typed word is as long as the server counts it. */
+	function spell(word) {
+		return word.replaceAll("Ä", "AE").replaceAll("Ö", "OE").replaceAll("Ü", "UE");
+	}
+
+	function honour(word) {
+		return word.length >= 8 ? "gold star" : word.length === 7 ? "gold" : "";
 	}
 
 	function colorOf(id) {
@@ -234,7 +245,7 @@
 			board.setEnabled(false);
 		}
 		$("my-count").textContent = t.words(view.myWords.length);
-		$("my-words").replaceChildren(...[...view.myWords].reverse().map(word => element("li", knownWords.has(word) ? "" : "new", word)));
+		$("my-words").replaceChildren(...[...view.myWords].reverse().map(word => element("li", `${honour(word)} ${knownWords.has(word) ? "" : "new"}`, word)));
 		knownWords = new Set(view.myWords);
 		$("others").replaceChildren(...view.players.filter(player => player.id !== view.myId).map(player => {
 			const item = element("li", (wordCounts.get(player.id) ?? player.wordCount) < player.wordCount ? "bump" : "");
@@ -299,6 +310,7 @@
 			}
 			return item;
 		}));
+		renderTopWords();
 		const players = [me, ...view.players.filter(player => player !== me)];
 		$("review-words").replaceChildren(...players.map(player => {
 			const words = view.review.filter(word => word.foundBy.includes(player.id));
@@ -328,12 +340,55 @@
 		showReviewBoard();
 	}
 
+	/** Words of 3 or 4 letters are too common to celebrate, even if nobody found a longer one. */
+	function topWords() {
+		const candidates = view.review.filter(word => !word.rejected && word.word.length >= 5);
+		const longest = Math.max(...candidates.map(word => word.word.length));
+		return candidates.filter(word => word.word.length === longest);
+	}
+
+	function renderTopWords() {
+		const words = topWords();
+		const key = [view.round, ...words.map(word => word.word)].join(" ");
+		const card = $("top-words");
+		card.hidden = !words.length;
+		card.classList.toggle("reveal", key !== shownTopWords);
+		shownTopWords = key;
+		card.replaceChildren(element("h3", "", t.topWords(words.length)), ...words.map(word => {
+			const entry = element("div", "top-word");
+			const show = element("button", "dice");
+			show.type = "button";
+			show.setAttribute("aria-label", word.word);
+			show.append(...[...word.word].map((letter, index) => {
+				const die = element("span", "die", letter);
+				die.style.setProperty("--i", index);
+				die.style.setProperty("--tilt", `${((index * 7) % 5 - 2) * 1.3}deg`);
+				return die;
+			}));
+			show.addEventListener("click", () => {
+				shownWord = followedWord = word.word;
+				showReviewBoard();
+				replay($("review-trail"), "draw");
+			});
+			const finders = element("span", "finders");
+			finders.append(...word.foundBy.map(id => {
+				const player = view.players.find(player => player.id === id);
+				const finder = element("span", "finder");
+				finder.append(avatar(player), player.name);
+				return finder;
+			}), element("span", "points-badge", word.shared ? t.shared : `+${word.points}`));
+			entry.append(show, finders);
+			return entry;
+		}));
+	}
+
 	/** Shows the round's board in the review, with the path of the word tapped last, so everyone can see what they overlooked. */
 	function showReviewBoard() {
 		const board = $("review-board");
 		if (reviewRound !== view.round) {
 			reviewRound = view.round;
 			shownWord = null;
+			followedWord = null;
 			hoveredWord = null;
 			board.style.setProperty("--size", view.board.size);
 			board.replaceChildren(...view.board.tiles.map((letter, index) => {
@@ -341,6 +396,15 @@
 				tile.style.setProperty("--tilt", `${((index * 7) % 5 - 2) * 1.3}deg`);
 				return tile;
 			}));
+		}
+		const top = topWords();
+		if (!top.some(entry => entry.word === followedWord)) {
+			const next = top[0]?.word ?? null;
+			if (shownWord === followedWord) {
+				shownWord = next;
+				replay($("review-trail"), "draw");
+			}
+			followedWord = next;
 		}
 		const word = view.review.find(entry => entry.word === (hoveredWord ?? shownWord));
 		const path = word ? tracePath(view.board, word.word) : [];
@@ -369,7 +433,7 @@
 		const rejectedByMe = word.rejectedBy.includes(view.myId);
 		const item = element("li", word.shared ? "shared" : word.rejected ? "rejected" : word.rejectedBy.length ? "doubted" : "");
 		const label = element("span", "label");
-		const show = element("button", "word", word.word);
+		const show = element("button", `word ${word.rejected ? "" : honour(word.word)}`, word.word);
 		show.type = "button";
 		show.addEventListener("click", () => {
 			shownWord = shownWord === word.word ? null : word.word;
@@ -409,16 +473,16 @@
 		return item;
 	}
 
-	function confetti(colors) {
+	function confetti(colors, quick = false) {
 		if (reducedMotion.matches) {
 			return;
 		}
-		const layer = element("div", "confetti");
-		for (let i = 0; i < 90; i++) {
+		const layer = element("div", quick ? "confetti quick" : "confetti");
+		for (let i = 0; i < (quick ? 30 : 90); i++) {
 			const piece = element("i");
 			piece.style.left = `${Math.random() * 100}%`;
 			piece.style.background = i % 4 ? colors[i % colors.length] : "var(--sun)";
-			piece.style.animationDelay = `${Math.random() * 0.5}s`;
+			piece.style.animationDelay = `${Math.random() * (quick ? 0.2 : 0.5)}s`;
 			piece.style.setProperty("--drift", `${(Math.random() * 2 - 1) * 140}px`);
 			piece.style.setProperty("--spin", `${Math.random() * 900 - 450}deg`);
 			layer.append(piece);
@@ -429,7 +493,7 @@
 
 	function showCurrent(word) {
 		currentWord = word;
-		$("current").classList.remove("ok", "bad");
+		$("current").classList.remove("ok", "bad", "cheer");
 		$("current-word").textContent = word;
 		$("current-points").textContent = view && word.length >= view.settings.minLength ? `+${points(word)}` : "";
 	}
@@ -444,16 +508,23 @@
 	}
 
 	async function submitWord(word, picked) {
+		word = spell(word);
+		const path = picked.length ? picked : tracePath(view.board, word);
 		const result = await invoke("SubmitWord", word);
 		if (result === null) {
 			return;
 		}
 		const accepted = result === "accepted";
-		board.flash(picked, accepted ? "ok" : "bad");
-		buzz(accepted ? 15 : [30, 40, 30]);
+		const cheer = accepted && honour(word) !== "";
+		board.flash(cheer ? path : picked, cheer ? "gold" : accepted ? "ok" : "bad");
+		buzz(cheer ? 120 : accepted ? 15 : [30, 40, 30]);
+		if (cheer && word.length >= 8) {
+			confetti([colorOf(view.myId)], true);
+		}
 		if (!currentWord) {
 			$("current-word").textContent = word;
 			$("current-points").textContent = accepted ? `+${points(word)}` : "";
+			$("current").classList.toggle("cheer", cheer);
 			replay($("current"), accepted ? "ok" : "bad");
 		}
 		if (!accepted) {
