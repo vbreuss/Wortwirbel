@@ -6,6 +6,10 @@
 	const SETTINGS = [["setting-language", "language"], ["setting-size", "size"], ["setting-min-length", "minLength"], ["setting-seconds", "seconds"]];
 	/** Words that can be traced on the start page dice, where WORT sits centered over WIRBEL, as indices of the dice. */
 	const HERO_WORDS = [["IRRE", [5, 6, 2, 8]], ["ROBE", [6, 1, 7, 8]], ["OBER", [1, 7, 8, 2]], ["LEBT", [9, 8, 7, 3]]];
+	const DICTIONARIES = {
+		de: { name: "Duden", url: "https://www.duden.de/suchen/dudenonline/" },
+		en: { name: "Merriam-Webster", url: "https://www.merriam-webster.com/dictionary/" },
+	};
 	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 	const darkScheme = matchMedia("(prefers-color-scheme: dark)");
 
@@ -343,9 +347,21 @@
 		[...board.children].forEach((tile, index) => tile.classList.toggle("picked", path.includes(index)));
 		drawTrail($("review-trail"), board, path);
 		$("review-shown").textContent = word ? `${word.word} · ${word.foundBy.map(nameOf).join(", ")}` : t.tapToShow;
+		if (word) {
+			$("review-shown").append(" · ", dictionaryLink(word.word));
+		}
 		for (const button of document.querySelectorAll(".verdicts .word")) {
 			button.setAttribute("aria-pressed", String(button.textContent === shownWord));
 		}
+	}
+
+	function dictionaryLink(word) {
+		const dictionary = DICTIONARIES[view.settings.language];
+		const link = element("a", "", `${dictionary.name} ↗`);
+		link.href = dictionary.url + encodeURIComponent(word.toLowerCase());
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		return link;
 	}
 
 	function reviewItem(word) {
